@@ -226,6 +226,45 @@ describe("time arguments on the wire", () => {
     assert.equal(t.cli.requests.length, 0);
   });
 
+  // `data get <a> <b>` is either <FROM> <TO> or <deviceId> <FROM>. A date in a
+  // form the CLI does not accept must still count as a time there. Otherwise
+  // it is taken for the device id and a request goes out with TO as the start.
+  for (const from of [
+    "2026-12-01T08:50:00+0100",
+    "2026-12-01T08:50:00z",
+    "2026-12-01T8:50",
+    "2026-12-1",
+    "2026/12/01",
+    "01.12.2026",
+    "12/01/2026",
+  ]) {
+    for (const to of ["2026-12-02", "now"]) {
+      it(`does not take an unsupported date for a device id: boum data get ${from} ${to}`, async () => {
+        const r = await t.cli.run(["data", "get", from, to]);
+        assert.equal(r.code, 1);
+        assert.ok(r.stderr.includes(`invalid FROM '${from}' — use a relative offset`), r.stderr);
+        assert.equal(t.cli.requests.length, 0);
+      });
+    }
+  }
+
+  it("names TO when the second of two times is in an unsupported form", async () => {
+    const r = await t.cli.run(["data", "get", "2026-12-01", "2026-12-02T08:50:00+0100"]);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /invalid TO '2026-12-02T08:50:00\+0100' — use 'now', a relative offset/);
+    assert.equal(t.cli.requests.length, 0);
+  });
+
+  // Device ids are UUIDs. One that starts with digits is still a device id.
+  for (const id of [DEVICE, "20261201-2222-4333-8444-555555555555"]) {
+    it(`still reads a device id followed by a start: boum data get ${id} 2026-12-01`, async () => {
+      const r = await t.cli.run(["data", "get", id, "2026-12-01"]);
+      assert.equal(r.code, 0);
+      assert.equal(t.cli.only.path, `/devices/${id}/data`);
+      assert.deepEqual(t.cli.only.query, { interval: "1h", timeStart: "2026-12-01T00:00:00Z" });
+    });
+  }
+
   for (const args of [
     ["devices", "logs", "--from", "7"],
     ["devices", "logs", "--from", "Dec 1 2026"],

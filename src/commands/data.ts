@@ -16,6 +16,12 @@ const RELATIVE_TIME = /^-?(\d+)(mo|[smhdwMy])$/;
 const ABSOLUTE_TIME =
   /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
 
+// Anything that starts like a calendar date, in whatever spelling: `2026-12-1`,
+// `2026/12/01`, `01.12.2026`, `2026-12-01T08:50:00+0100`. Much wider than
+// ABSOLUTE_TIME on purpose; it only answers "is this meant as a time?" in
+// looksLikeTime and never makes a value acceptable.
+const DATE_LIKE = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{4})/;
+
 /**
  * Read an absolute time strictly. JavaScript's own `Date` parser is not used
  * on user input: it accepts far too much and silently repairs what is wrong,
@@ -262,7 +268,11 @@ export function registerDataCommands(program: Command): void {
 function looksLikeTime(s: string | undefined): boolean {
   if (!s) return false;
   if (s === "now") return true;
-  // By shape only: whether the date exists is checked when it is parsed, so
-  // that `data get 2026-02-30 now` reports a bad date, not an unknown device.
-  return RELATIVE_TIME.test(s) || ABSOLUTE_TIME.test(s);
+  // Loosely, by shape only. `data get <a> <b>` is <FROM> <TO> when both look
+  // like times and <deviceId> <FROM> otherwise, so a date that is misspelled
+  // (`2026-12-01T08:50:00+0100`) or does not exist (`2026-02-30`) has to count
+  // as a time here. parseTime then refuses it by name. Deciding with the
+  // strict pattern would take it for a device id and send a request for it.
+  // A device id is a UUID and cannot start like a date.
+  return RELATIVE_TIME.test(s) || DATE_LIKE.test(s);
 }
