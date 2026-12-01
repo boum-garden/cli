@@ -210,7 +210,7 @@ following:
 ## Development
 
 ```sh
-npm install
+npm ci
 npm run build
 npm run dev
 node dist/index.js --help
@@ -229,8 +229,9 @@ Useful scripts:
 CI runs the build and the tests on every pull request and on `main`, on Node
 18, 20, 22 and 24.
 
-Guidance for AI coding assistants, and a compact description of how the API
-behaves, is in [AGENTS.md](AGENTS.md).
+The rules for changing this repository, for people and for AI coding
+assistants, and a compact description of how the API behaves are in
+[AGENTS.md](AGENTS.md).
 
 ## License
 
