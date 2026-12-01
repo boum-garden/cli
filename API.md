@@ -257,7 +257,8 @@ Query parameters:
 
 Each row has `timestamp`, `timestamp_utc`, `type`, `level`, `message`,
 `device_id` and the alert payload flattened into `payload.<key>` fields.
-Filtering by type or level is done by the CLI.
+Filtering by type or level is done by the CLI, which accepts the levels `info`,
+`warning`, `error` and `debug` and rejects any other `--level`.
 
 ```sh
 curl -sS "$BASE/devices/$DEVICE/log?timeStart=-6h" -H "Authorization: $TOKEN"

@@ -76,6 +76,43 @@ describe("devices logs", () => {
     assert.deepEqual(timestamps(r.stdout), ["2026-11-27T08:40:30.000Z", "2026-11-27T08:42:10.500Z"]);
   });
 
+  for (const [level, count] of [
+    ["info", 2],
+    ["warning", 1],
+    ["error", 1],
+    ["debug", 0],
+  ] as const) {
+    it(`accepts --level ${level}`, async () => {
+      t.cli.reply = () => ({ body: { data: ROWS } });
+      const r = await t.cli.run(["devices", "logs", "--level", level, "--json"]);
+      assert.equal(r.code, 0);
+      const levels = (JSON.parse(r.stdout) as { level: string }[]).map((entry) => entry.level);
+      assert.deepEqual(levels, Array(count).fill(level));
+    });
+  }
+
+  // A level that does not exist used to match nothing and print (empty),
+  // which reads as "this device has no logs".
+  for (const level of ["warn", "err", "information", "WARNING", "Info", "info,error", " info", ""]) {
+    it(`refuses --level '${level}' before sending anything`, async () => {
+      t.cli.reply = () => ({ body: { data: ROWS } });
+      const r = await t.cli.run(["devices", "logs", "--level", level]);
+      assert.equal(r.code, 1);
+      assert.ok(r.stderr.includes(`unknown --level '${level}'. Allowed: info, warning, error, debug`), r.stderr);
+      assert.equal(r.stdout, "");
+      assert.equal(t.cli.requests.length, 0);
+    });
+  }
+
+  it("refuses an unknown --level with --json too, printing no JSON", async () => {
+    t.cli.reply = () => ({ body: { data: ROWS } });
+    const r = await t.cli.run(["devices", "logs", "--level", "warn", "--json"]);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /unknown --level 'warn'/);
+    assert.equal(r.stdout, "");
+    assert.equal(t.cli.requests.length, 0);
+  });
+
   it("combines --type and --level", async () => {
     t.cli.reply = () => ({ body: { data: ROWS } });
     const r = await t.cli.run(["devices", "logs", "--level", "info", "--type", "pumpStarted"]);

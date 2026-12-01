@@ -121,8 +121,6 @@ These are what a reviewer should check.
 
 ## Known gaps
 
-- `devices logs --level` is not checked against the allowed levels (`info`,
-  `warning`, `error`, `debug`), so a typo prints `(empty)`.
 - A bare number as a time (`--from 7`) is read as a date in 2001.
 - An end before the start is sent as given and comes back as a 500.
 - Requests have no timeout.

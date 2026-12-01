@@ -106,7 +106,7 @@ boum devices refill [deviceId] [--slot 1|2|3] [--enabled on|off] [--time HH:MM]
 boum devices tune [deviceId] [--max-pump-duration 40min] [--refill-interval 7days]
 boum devices tune [deviceId] [--max-pub-interval 60s] [--h-max-pub-interval 90s]
 boum devices tune [deviceId] [--leakage-detection on|off] [--min-flow-rate 0.11]
-boum devices logs [deviceId] [--from 24h] [--to now] [--type <type>] [--level <level>]
+boum devices logs [deviceId] [--from 24h] [--to now] [--type <type>] [--level info|warning|error|debug]
 ```
 
 Allowed device commands: `resetWiFiCredentials`, `restartDevice`, and
@@ -126,7 +126,8 @@ duration flag has a fixed unit: `--max-pump-duration` in minutes (`40min`),
 `logs` lists the logs and alerts the device sent (`reset`, `pumpStarted`,
 `ntpSyncFailed`, …), oldest first. `--from` / `--to` take a relative offset
 (`1h`, `30m`, `7d`) or an ISO 8601 timestamp, and `--to` also accepts `now`;
-`--type` and `--level` filter the result.
+`--type` and `--level` filter the result. `--level` is one of `info`, `warning`,
+`error` and `debug`; any other value is rejected.
 
 ### Telemetry Data
 
