@@ -6,8 +6,8 @@
 // back as a generic 500, so the CLI has to get the format right itself.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { normalizeEndTime, normalizeStartTime } from "../src/commands/data";
-import { DEVICE, useCli } from "./helpers";
+import { looksLikeTime, normalizeEndTime, normalizeStartTime } from "../src/commands/data";
+import { DEVICE, OTHER_DEVICE, useCli } from "./helpers";
 
 // Both bounds share one parser. Only `now` is treated differently (see below).
 for (const [bound, normalize] of [
@@ -148,6 +148,82 @@ describe("'now' as a time", () => {
   });
 });
 
+// `data get <a> <b>` takes <a> for a device id unless both arguments look like
+// times. That is only safe while everything the parser accepts also looks like
+// a time. Where the two disagree, a real time is sent as a device id.
+describe("telling a time from a device id", () => {
+  const TIMES = [
+    "now",
+    "7d",
+    "-7d",
+    "1h",
+    "30m",
+    "90s",
+    "2w",
+    "1y",
+    "1M",
+    "1mo",
+    "-3M",
+    "2026-12-01",
+    "2028-02-29",
+    "2026-12-01T08:50:00Z",
+    "2026-12-01T08:50:00.123Z",
+    "2026-12-01T09:50:00+01:00",
+    "2026-12-01 09:50:00+01:00",
+    "2026-12-01T08:50Z",
+    "2026-12-01T08:50:00",
+    "2026-12-01T08:50",
+    "2026-12-01 08:50",
+  ];
+  const PADDING = [
+    ["", ""],
+    [" ", ""],
+    ["", " "],
+    ["  ", "  "],
+    ["\t", "\n"],
+  ] as const;
+
+  function parses(input: string): boolean {
+    return [normalizeStartTime, normalizeEndTime].some((normalize) => {
+      try {
+        normalize(input, "FROM");
+        return true;
+      } catch {
+        return false;
+      }
+    });
+  }
+
+  it("counts everything the parser accepts as a time, padded or not", () => {
+    let accepted = 0;
+    for (const time of TIMES) {
+      for (const [before, after] of PADDING) {
+        const input = before + time + after;
+        if (!parses(input)) continue;
+        accepted++;
+        assert.ok(
+          looksLikeTime(input),
+          `${JSON.stringify(input)} is accepted as a time, but data get would take it for a device id`,
+        );
+      }
+    }
+    // Every entry above is a valid time, so none may have been skipped.
+    assert.equal(accepted, TIMES.length * PADDING.length);
+  });
+
+  it("counts a date as a time also when it is misspelled or does not exist", () => {
+    for (const input of ["2026-02-30", " 2026-02-30", "2026-12-01T08:50:00+0100", "\t2026-12-1", "01.12.2026 "]) {
+      assert.equal(looksLikeTime(input), true, JSON.stringify(input));
+    }
+  });
+
+  it("does not count a device id as a time", () => {
+    for (const id of [DEVICE, OTHER_DEVICE, "20261201-2222-4333-8444-555555555555", ` ${DEVICE}`, "", "  ", undefined]) {
+      assert.equal(looksLikeTime(id), false, JSON.stringify(id));
+    }
+  });
+});
+
 describe("time arguments on the wire", () => {
   const t = useCli();
 
@@ -262,6 +338,37 @@ describe("time arguments on the wire", () => {
       assert.equal(r.code, 0);
       assert.equal(t.cli.only.path, `/devices/${id}/data`);
       assert.deepEqual(t.cli.only.query, { interval: "1h", timeStart: "2026-12-01T00:00:00Z" });
+    });
+  }
+
+  // Stray whitespace, as a shell variable can carry it. The parser trims it,
+  // so the <FROM> <TO> decision has to trim it as well.
+  for (const [from, to, window] of [
+    [" 2026-12-01", "2026-12-02", { timeStart: "2026-12-01T00:00:00Z", timeEnd: "2026-12-02T00:00:00Z" }],
+    ["2026-12-01", " 2026-12-02", { timeStart: "2026-12-01T00:00:00Z", timeEnd: "2026-12-02T00:00:00Z" }],
+    ["2026-12-01 ", "2026-12-02\n", { timeStart: "2026-12-01T00:00:00Z", timeEnd: "2026-12-02T00:00:00Z" }],
+    [" 7d", "1d", { timeStart: "-7d", timeEnd: "-1d" }],
+    ["7d ", " now", { timeStart: "-7d" }],
+  ] as const) {
+    it(`reads padded times as FROM and TO: boum data get ${JSON.stringify(from)} ${JSON.stringify(to)}`, async () => {
+      const r = await t.cli.run(["data", "get", from, to]);
+      assert.equal(r.code, 0);
+      assert.equal(t.cli.only.path, `/devices/${DEVICE}/data`);
+      assert.deepEqual(t.cli.only.query, { interval: "1h", ...window });
+    });
+  }
+
+  for (const [from, to, message] of [
+    [" 2026-02-30", "2026-12-02", "invalid FROM ' 2026-02-30' — there is no such date"],
+    [" 2026-02-30", "now", "invalid FROM ' 2026-02-30' — there is no such date"],
+    ["2026-12-01", " 2026-02-30", "invalid TO ' 2026-02-30' — there is no such date"],
+    [" 2026-12-01T08:50:00+0100", "2026-12-02", "invalid FROM ' 2026-12-01T08:50:00+0100' — use a relative offset"],
+  ] as const) {
+    it(`refuses a padded bad date instead of sending it as a device id: boum data get ${JSON.stringify(from)} ${JSON.stringify(to)}`, async () => {
+      const r = await t.cli.run(["data", "get", from, to]);
+      assert.equal(r.code, 1);
+      assert.ok(r.stderr.includes(message), r.stderr);
+      assert.equal(t.cli.requests.length, 0);
     });
   }
 

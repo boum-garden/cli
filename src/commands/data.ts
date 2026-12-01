@@ -265,14 +265,21 @@ export function registerDataCommands(program: Command): void {
     });
 }
 
-function looksLikeTime(s: string | undefined): boolean {
-  if (!s) return false;
+/**
+ * Is this argument meant as a time? `data get <a> <b>` is <FROM> <TO> when
+ * both look like times and <deviceId> <FROM> otherwise.
+ *
+ * This must say yes to everything parseTime accepts, and a test holds the two
+ * together. Where it says no to a value parseTime would accept, a time ends
+ * up as the device id of a request. So it trims as parseTime does, and it
+ * goes by shape only, loosely: a date that is misspelled
+ * (`2026-12-01T08:50:00+0100`) or does not exist (`2026-02-30`) counts as a
+ * time here and is then refused by parseTime, by name. A device id is a UUID
+ * and cannot start like a date.
+ */
+export function looksLikeTime(input: string | undefined): boolean {
+  if (input === undefined) return false;
+  const s = input.trim();
   if (s === "now") return true;
-  // Loosely, by shape only. `data get <a> <b>` is <FROM> <TO> when both look
-  // like times and <deviceId> <FROM> otherwise, so a date that is misspelled
-  // (`2026-12-01T08:50:00+0100`) or does not exist (`2026-02-30`) has to count
-  // as a time here. parseTime then refuses it by name. Deciding with the
-  // strict pattern would take it for a device id and send a request for it.
-  // A device id is a UUID and cannot start like a date.
   return RELATIVE_TIME.test(s) || DATE_LIKE.test(s);
 }
