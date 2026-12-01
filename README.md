@@ -219,7 +219,10 @@ Useful scripts:
 - `npm run build`: compile TypeScript into `dist/`
 - `npm run dev`: compile in watch mode
 - `npm run start`: run `dist/index.js`
-- `npm run clean`: remove `dist/`
+- `npm test`: type-check and run the test suite. The tests run the real CLI
+  against a mock API on localhost with a throwaway config, so they need no
+  account and never contact the Boum API.
+- `npm run clean`: remove `dist/` and the test build
 
 ## License
 
