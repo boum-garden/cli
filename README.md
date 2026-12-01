@@ -106,6 +106,7 @@ boum devices refill [deviceId] [--slot 1|2|3] [--enabled on|off] [--time HH:MM]
 boum devices tune [deviceId] [--max-pump-duration 40min] [--refill-interval 7days]
 boum devices tune [deviceId] [--max-pub-interval 60s] [--h-max-pub-interval 90s]
 boum devices tune [deviceId] [--leakage-detection on|off] [--min-flow-rate 0.11]
+boum devices logs [deviceId] [--from 24h] [--to now] [--type <type>] [--level <level>]
 ```
 
 Allowed device commands: `resetWiFiCredentials`, `restartDevice`, and
@@ -120,6 +121,11 @@ set the maximum time between measurements below / above 90% battery. Each
 duration flag has a fixed unit: `--max-pump-duration` in minutes (`40min`),
 `--refill-interval` in days (`7days`), `--max-pub-interval` /
 `--h-max-pub-interval` in seconds (`60s`).
+
+`logs` lists the logs and alerts the device sent (`reset`, `pumpStarted`,
+`ntpSyncFailed`, …), oldest first. `--from` / `--to` take a relative offset
+(`1h`, `30m`, `7d`), `now` or an ISO 8601 timestamp; `--type` and `--level`
+filter the result.
 
 ### Telemetry Data
 

@@ -13,7 +13,7 @@ const DATA_SHORTCUTS = ["last-hour", "last-24h", "last-7d"];
  * API treats an omitted bound as the current time — and throws a descriptive
  * error for anything else.
  */
-function normalizeTime(input: string | undefined, label: string): string | undefined {
+export function normalizeTime(input: string | undefined, label: string): string | undefined {
   if (!input) return undefined;
   const trimmed = input.trim();
   if (trimmed.length === 0) return undefined;

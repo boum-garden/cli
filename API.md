@@ -240,6 +240,26 @@ The CLI shortcuts map to:
 | `data last-24h`  | `GET /devices/:id/data` (no params — server default window) |
 | `data last-7d`   | `GET /devices/:id/data?timeStart=-7d&interval=1h` |
 
+## Device logs
+
+### Device logs and alerts — `GET /devices/:deviceId/log`
+
+CLI: `boum devices logs`.
+
+Query parameters:
+
+- `timeStart`, `timeEnd` — relative tokens (`-24h`, `-1h`) or absolute RFC 3339
+  timestamps **with** `Z` (`2026-11-27T08:40:00Z`); they are passed to InfluxDB as
+  time literals. Default window: the last 24 hours.
+
+Each row has `timestamp`, `timestamp_utc`, `type`, `level`, `message`,
+`device_id` and the alert payload flattened into `payload.<key>` fields.
+Filtering by type or level is done by the CLI.
+
+```sh
+curl -sS "$BASE/devices/$DEVICE/log?timeStart=-6h" -H "Authorization: $TOKEN"
+```
+
 ## CLI ↔ endpoint reference
 
 | CLI command | Method & path |
@@ -258,6 +278,7 @@ The CLI shortcuts map to:
 | `devices pump`         | `PATCH /devices/:id` — `pumpState` |
 | `devices refill`       | `PATCH /devices/:id` — `dailyRefill*` / `refillTime*` |
 | `devices tune`         | `PATCH /devices/:id` — tuning fields |
+| `devices logs`         | `GET /devices/:id/log` |
 | `data get` / `last-*`  | `GET /devices/:id/data` |
 | `config *`             | local only — `~/.config/boum/config.json` |
 
