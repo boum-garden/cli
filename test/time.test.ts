@@ -15,10 +15,13 @@ for (const [bound, normalize] of [
   ["end", normalizeEndTime],
 ] as const) {
   describe(`time format, ${bound} of the window`, () => {
-    it("returns nothing for empty and missing input", () => {
-      assert.equal(normalize("", "FROM"), undefined);
-      assert.equal(normalize("   ", "FROM"), undefined);
+    it("returns nothing when no value was given", () => {
       assert.equal(normalize(undefined, "FROM"), undefined);
+    });
+
+    it("refuses a value that is given but empty", () => {
+      assert.throws(() => normalize("", "--from"), /--from must not be empty/);
+      assert.throws(() => normalize("   ", "FROM"), /FROM must not be empty/);
     });
 
     for (const [input, expected] of [
@@ -253,10 +256,16 @@ describe("time arguments on the wire", () => {
     assert.deepEqual(t.cli.only.query, { timeStart: "-24h" });
   });
 
-  it("treats an empty --from as not given", async () => {
-    await t.cli.run(["devices", "logs", "--from", ""]);
-    assert.deepEqual(t.cli.only.query, { timeStart: "-24h" });
-  });
+  // An empty --from used to count as "not given" and returned the last 24
+  // hours. It is refused like every other empty value (see AGENTS.md, rule 3).
+  for (const flag of ["--from", "--to"]) {
+    it(`refuses an empty ${flag} instead of falling back to a default`, async () => {
+      const r = await t.cli.run(["devices", "logs", flag, ""]);
+      assert.equal(r.code, 1);
+      assert.match(r.stderr, new RegExp(`${flag} must not be empty`));
+      assert.equal(t.cli.requests.length, 0);
+    });
+  }
 
   it("sends no end bound for 'now'", async () => {
     await t.cli.run(["devices", "logs", "--from", "7d", "--to", "now"]);

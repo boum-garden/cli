@@ -31,6 +31,7 @@ quotes, semicolons, trailing commas.
 | `src/http.ts` | `apiRequest`: base URL, token header, one refresh after a 401, `{ data }` unwrapping |
 | `src/config.ts` | The config file (`$XDG_CONFIG_HOME/boum/config.json`, mode 600) and the environments |
 | `src/prompt.ts` | All reading from stdin |
+| `src/input.ts` | `given()`: refuses a value that is given but empty |
 | `src/output.ts` | Tables, JSON, colours |
 | `src/commands/*.ts` | One file per command group: `auth`, `devices`, `data`, `config` |
 | `test/*.test.ts` | Tests, one file per area. Time arguments of every command are in `time.test.ts` |
@@ -87,8 +88,10 @@ These are what a reviewer should check.
    `config show --raw`, `config get <token key>`, `auth signin --json` and
    `auth refresh --json`.
 3. **Validate before sending.** Refuse bad input with a message that names the
-   argument, and send nothing. An empty value counts as bad input unless the
-   option documents another meaning.
+   argument, and send nothing. An empty value is bad input: it is usually an
+   unset shell variable, and it must not make a command fall back to a
+   default. Pass every option and argument through `given()` from
+   `src/input.ts`, and test for `!== undefined`, never for truthiness.
 4. **Time arguments go through `normalizeStartTime` / `normalizeEndTime`** in
    `src/commands/data.ts`. Do not format times anywhere else, and do not read
    user input with `new Date(text)`: it repairs an impossible date silently
@@ -163,7 +166,5 @@ Remove an item in the same change that fixes it. Add one when you find a
 problem you are not fixing.
 
 - An end before the start is sent as given and comes back as a 500.
-- An empty value for an option of `refill` or `tune` (for example
-  `--enabled ""`) is ignored without a message.
 - Requests have no timeout.
 - `install.sh` installs from `main`; there are no tagged releases.

@@ -22,7 +22,9 @@ program
   )
   .hook("preAction", (thisCmd) => {
     const opts = thisCmd.opts<{ env?: string }>();
-    if (opts.env) {
+    // `!== undefined`, not truthiness: an empty --env must be refused, not
+    // ignored, or the command would run against whichever environment is stored.
+    if (opts.env !== undefined) {
       if (!knownEnvs().includes(opts.env as Env)) {
         printErr(`--env must be one of: ${knownEnvs().join(", ")}`);
         process.exit(2);

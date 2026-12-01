@@ -117,6 +117,11 @@ ask for confirmation before running. Pass `-y` / `--yes` to skip the prompt
 (e.g. in scripts). If nothing answers the prompt, the command fails without
 sending anything.
 
+An option or argument that is given but empty, for example from an unset shell
+variable (`boum devices tune "$DEVICE" …`), is rejected. It is not treated as
+"not given", so a command never falls back to the default device or a default
+value by accident.
+
 `tune` writes to `state.desired`. `--max-pub-interval` / `--h-max-pub-interval`
 set the maximum time between measurements below / above 90% battery. Each
 duration flag has a fixed unit: `--max-pump-duration` in minutes (`40min`),

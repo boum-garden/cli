@@ -2,6 +2,7 @@ import { Command } from "commander";
 import { apiRequest, unwrap } from "../http";
 import { loadConfig } from "../config";
 import { printJson, printTable } from "../output";
+import { given } from "../input";
 
 // Sibling `data` subcommands, so `data get last-hour ...` can be caught early.
 const DATA_SHORTCUTS = ["last-hour", "last-24h", "last-7d"];
@@ -73,8 +74,8 @@ function parseAbsoluteTime(text: string, label: string, raw: string): Date | und
  * `30m` or `1mo` (a leading `-` is optional and added back for the server),
  * or an absolute date or time (see parseAbsoluteTime), which is sent in UTC
  * with its `Z` — the API rejects a time without an offset. Returns undefined
- * for empty input, meaning "not given", and throws a descriptive error for
- * anything it cannot read.
+ * when no value was given, and throws a descriptive error for an empty value
+ * and for anything it cannot read.
  *
  * `now` is only meaningful as the end: the API treats an omitted end as the
  * current time, so it becomes undefined there. As the start it is refused —
@@ -86,9 +87,9 @@ function parseTime(
   label: string,
   bound: "start" | "end",
 ): string | undefined {
-  if (!input) return undefined;
-  const trimmed = input.trim();
-  if (trimmed.length === 0) return undefined;
+  // Not given is fine; given but empty is not (see `given`).
+  if (input === undefined) return undefined;
+  const trimmed = given(input, label).trim();
   if (trimmed === "now") {
     if (bound === "end") return undefined;
     throw new Error(
@@ -119,8 +120,9 @@ export function normalizeEndTime(input: string | undefined, label: string): stri
 }
 
 function resolveDeviceId(explicit: string | undefined, optDevice: string | undefined): string {
-  const pick = explicit ?? optDevice;
-  if (pick && pick.length > 0) return pick;
+  // An empty id must not fall through to the default device.
+  const pick = given(explicit, "deviceId") ?? given(optDevice, "--device");
+  if (pick !== undefined) return pick;
   const cfg = loadConfig();
   if (cfg.defaultDeviceId) return cfg.defaultDeviceId;
   throw new Error(
@@ -158,16 +160,18 @@ export function registerDataCommands(program: Command): void {
               `Try: boum data ${arg1} ${arg2 ?? "<deviceId>"}`,
           );
         }
+        const device = given(opts.device, "--device");
+        given(opts.interval, "--interval");
         let deviceId: string;
         let from: string | undefined;
         let to: string | undefined;
         if (arg3 !== undefined) {
-          deviceId = arg1 as string;
+          deviceId = given(arg1 as string, "deviceId");
           from = arg2;
           to = arg3;
         } else if (arg2 !== undefined) {
-          if (opts.device) {
-            deviceId = opts.device;
+          if (device !== undefined) {
+            deviceId = device;
             from = arg1;
             to = arg2;
           } else if (looksLikeTime(arg1) && looksLikeTime(arg2)) {
@@ -175,11 +179,11 @@ export function registerDataCommands(program: Command): void {
             from = arg1;
             to = arg2;
           } else {
-            deviceId = arg1 as string;
+            deviceId = given(arg1 as string, "deviceId");
             from = arg2;
           }
         } else {
-          deviceId = resolveDeviceId(arg1, opts.device);
+          deviceId = resolveDeviceId(arg1, device);
         }
 
         const res = await apiRequest<unknown>({
