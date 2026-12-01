@@ -31,6 +31,7 @@ quotes, semicolons, trailing commas.
 | `src/http.ts` | `apiRequest`: base URL, token header, one refresh after a 401, `{ data }` unwrapping |
 | `src/config.ts` | The config file (`$XDG_CONFIG_HOME/boum/config.json`, mode 600) and the environments |
 | `src/prompt.ts` | All reading from stdin |
+| `src/input.ts` | `given()`: refuses a value that is given but empty |
 | `src/output.ts` | Tables, JSON, colours |
 | `src/commands/*.ts` | One file per command group: `auth`, `devices`, `data`, `config` |
 | `test/*.test.ts` | Tests, one file per area. Time arguments of every command are in `time.test.ts` |
@@ -87,10 +88,17 @@ These are what a reviewer should check.
    `config show --raw`, `config get <token key>`, `auth signin --json` and
    `auth refresh --json`.
 3. **Validate before sending.** Refuse bad input with a message that names the
-   argument, and send nothing. An empty value counts as bad input unless the
-   option documents another meaning.
+   argument, and send nothing. An empty value is bad input: it is usually an
+   unset shell variable, and it must not make a command fall back to a
+   default. Pass every option and argument through `given()` from
+   `src/input.ts`, and test for `!== undefined`, never for truthiness.
 4. **Time arguments go through `normalizeStartTime` / `normalizeEndTime`** in
-   `src/commands/data.ts`. Do not format times anywhere else.
+   `src/commands/data.ts`. Do not format times anywhere else, and do not read
+   user input with `new Date(text)`: it repairs an impossible date silently
+   (`2026-02-30` becomes 2 March) and reads a bare `7` as July 2001.
+   `data get <a> <b>` tells `<FROM> <TO>` from `<deviceId> <FROM>` with
+   `looksLikeTime`, which is loose on purpose: a misspelled date has to reach
+   the normalizer and be refused there, not be sent as a device id.
 5. **Stdin is read only through `prompt()`.** A second reader on the same
    stream loses input and can make the process exit 0 without doing its work.
 6. **A failed command exits non-zero.** Throw an `Error` from the command's
@@ -110,6 +118,12 @@ These are what a reviewer should check.
 9. **No new dependencies** without asking first.
 10. **The version is in two places**, `package.json` and `src/index.ts`. Change
     both; a test compares them.
+11. **The HTTP client never follows a redirect.** `doFetch` in `src/http.ts`
+    asks for `redirect: "manual"` and reports a 3xx as an error. `fetch` would
+    otherwise repeat the request at the new address, including its body: the
+    password on sign-in, the refresh token on a token refresh. The error names
+    only the scheme and host of the target. Its path, query and user part come
+    from the server and can carry a credential, so they are never printed.
 
 ## Tests
 
@@ -120,7 +134,7 @@ These are what a reviewer should check.
   output and the exit code. `t.cli.reply` sets the mock API's answer.
 - Tests never contact the real API or read a real config.
   `test/block-external-network.ts` blocks every request that is not addressed
-  to the mock and refuses redirects. Do not weaken it;
+  to the mock and never lets a request follow a redirect. Do not weaken it;
   `test/network-guard.test.ts` checks it.
 - For every refused input, assert that nothing was sent
   (`t.cli.requests.length === 0`).
@@ -160,9 +174,6 @@ These are what a reviewer should check.
 Remove an item in the same change that fixes it. Add one when you find a
 problem you are not fixing.
 
-- A bare number as a time (`--from 7`) is read as a date in 2001.
 - An end before the start is sent as given and comes back as a 500.
-- An empty value for an option of `refill` or `tune` (for example
-  `--enabled ""`) is ignored without a message.
 - Requests have no timeout.
 - `install.sh` installs from `main`; there are no tagged releases.

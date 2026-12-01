@@ -3,6 +3,7 @@ import { apiRequest, unwrap } from "../http";
 import { loadConfig, updateConfig, saveConfig } from "../config";
 import { printJson, printInfo } from "../output";
 import { prompt } from "../prompt";
+import { given } from "../input";
 
 interface SigninResponse {
   accessToken: string;
@@ -22,8 +23,9 @@ export function registerAuthCommands(program: Command): void {
     .option("--json", "Emit JSON")
     .action(async (opts: { email?: string; password?: string; json?: boolean }) => {
       const cfg = loadConfig();
-      const email = opts.email ?? (await prompt("Email: ", { default: cfg.email }));
-      const password = opts.password ?? (await prompt("Password: ", { hidden: true }));
+      const email = given(opts.email, "--email") ?? (await prompt("Email: ", { default: cfg.email }));
+      const password =
+        given(opts.password, "--password") ?? (await prompt("Password: ", { hidden: true }));
       const res = await apiRequest<unknown>({
         method: "POST",
         path: "/auth/signin",

@@ -72,6 +72,10 @@ export function registerConfigCommands(program: Command): void {
         printErr(`Unknown config key: ${key}. Allowed: ${[...allowed].join(", ")}`);
         process.exit(2);
       }
+      if (value.trim().length === 0) {
+        printErr(`value for ${key} must not be empty; use 'boum config unset ${key}' to remove it`);
+        process.exit(2);
+      }
       if (key === "env" && !knownEnvs().includes(value as Env)) {
         printErr(`env must be one of: ${knownEnvs().join(", ")}`);
         process.exit(2);

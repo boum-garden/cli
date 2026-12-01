@@ -117,6 +117,11 @@ ask for confirmation before running. Pass `-y` / `--yes` to skip the prompt
 (e.g. in scripts). If nothing answers the prompt, the command fails without
 sending anything.
 
+An option or argument that is given but empty, for example from an unset shell
+variable (`boum devices tune "$DEVICE" …`), is rejected. It is not treated as
+"not given", so a command never falls back to the default device or a default
+value by accident.
+
 `tune` writes to `state.desired`. `--max-pub-interval` / `--h-max-pub-interval`
 set the maximum time between measurements below / above 90% battery. Each
 duration flag has a fixed unit: `--max-pump-duration` in minutes (`40min`),
@@ -149,6 +154,12 @@ boum data get <deviceId> 7d now
 
 A leading `-` is also accepted (`-7d`), but then the value must follow a `--`
 separator so it is not parsed as an option.
+
+A timestamp is a date (`2026-12-01`, meaning midnight UTC) or a date and time
+(`2026-12-01T08:50:00Z`, `2026-12-01T09:50:00+01:00`, `2026-12-01 09:50`).
+Without `Z` or an offset the time is read in your local time zone. A date or
+time that does not exist, such as `2026-02-30`, is rejected; it is not moved
+to the next valid day.
 
 ### Config
 
@@ -206,6 +217,10 @@ following:
 - **`baseUrlOverride` redirects everything.** `boum config set baseUrlOverride
   <url>` sends all requests, with your token attached, to that URL. Only point
   it at a host you trust, and be cautious of commands others ask you to run.
+- **Redirects are not followed.** If the API answers with a redirect, `boum`
+  stops with an error. Following it would repeat the request, and on sign-in
+  your password with it, at an address the API chose. The error names only the
+  host of that address, never its path or query.
 
 ## Development
 

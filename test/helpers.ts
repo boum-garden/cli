@@ -42,7 +42,7 @@ export interface RunOptions {
 
 // Compiled layout: .test-build/test/<this file> next to .test-build/src/.
 const CLI = path.join(__dirname, "..", "src", "index.js");
-const NETWORK_GUARD = path.join(__dirname, "block-external-network.js");
+export const NETWORK_GUARD = path.join(__dirname, "block-external-network.js");
 
 export const TOKEN = "test-access-token-0123456789";
 export const REFRESH_TOKEN = "test-refresh-token-0123456789";

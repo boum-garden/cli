@@ -41,6 +41,29 @@ function buildUrl(base: string, p: string, query?: RequestOptions["query"]): str
   return q.length > 0 ? `${joined}?${q}` : joined;
 }
 
+// The statuses that tell a client to repeat its request at another address.
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/**
+ * Where a redirect points, for the error message. Only the scheme and host
+ * are given. The address comes from the server, and its path, query or user
+ * part can carry a credential (`/callback?accessToken=...`, a signed URL), so
+ * none of those is ever printed.
+ */
+function redirectTarget(location: string | null, requestUrl: string): string | undefined {
+  if (!location) return undefined;
+  let target: URL;
+  try {
+    target = new URL(location, requestUrl);
+  } catch {
+    return undefined;
+  }
+  // An address without a host, such as `data:...`, has the origin "null".
+  if (target.origin === "null") return undefined;
+  if (target.origin === new URL(requestUrl).origin) return "another path on the same server";
+  return target.origin;
+}
+
 async function doFetch(
   url: string,
   method: string,
@@ -54,7 +77,22 @@ async function doFetch(
     headers["Content-Type"] = "application/json";
     payload = JSON.stringify(body);
   }
-  return fetch(url, { method, headers, body: payload });
+  // Never follow a redirect. fetch would repeat the request at the new
+  // address, and for a 307 or 308 that includes the body: the password on
+  // sign-in, the refresh token on a token refresh. (It drops the
+  // Authorization header when the address is on another origin, but not the
+  // body.) The API has no reason to redirect, so a redirect is reported as an
+  // error and nothing is sent anywhere else.
+  const res = await fetch(url, { method, headers, body: payload, redirect: "manual" });
+  if (REDIRECT_STATUSES.has(res.status)) {
+    const target = redirectTarget(res.headers.get("location"), url);
+    throw new Error(
+      `the API answered ${res.status} with a redirect${target ? ` to ${target}` : ""}. ` +
+        "boum does not follow redirects; check the environment and baseUrlOverride " +
+        "with `boum config show`",
+    );
+  }
+  return res;
 }
 
 async function refreshAccessToken(cfg: Config, envOverride?: Env): Promise<Config> {

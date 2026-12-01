@@ -292,3 +292,5 @@ curl -sS "$BASE/devices/$DEVICE/log?timeStart=-6h" -H "Authorization: $TOKEN"
   write `~/.config/boum/config.json`.
 - The CLI automatically retries with a refreshed access token after a `401`.
   With raw curl you must refresh via `POST /auth/token` yourself.
+- The CLI does not follow redirects; a `3xx` answer is reported as an error.
+  The examples above do not pass `-L` to curl for the same reason.

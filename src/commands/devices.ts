@@ -3,6 +3,7 @@ import { apiRequest, unwrap } from "../http";
 import { printJson, printTable } from "../output";
 import { loadConfig } from "../config";
 import { prompt } from "../prompt";
+import { given } from "../input";
 import { normalizeEndTime, normalizeStartTime } from "./data";
 
 const DEVICE_COLUMNS = ["deviceId", "state", "lastSeen", "createdAt"];
@@ -15,7 +16,10 @@ const DEVICE_COMMANDS = ["resetWiFiCredentials", "restartDevice", "resetLastPump
 const LOG_LEVELS = ["info", "warning", "error", "debug"];
 
 function resolveDeviceId(arg: string | undefined): string {
-  if (arg && arg.length > 0) return arg;
+  // An empty id must not fall through to the default device: the command
+  // would then act on a different device than the one that was named.
+  const explicit = given(arg, "deviceId");
+  if (explicit !== undefined) return explicit;
   const cfg = loadConfig();
   if (cfg.defaultDeviceId) return cfg.defaultDeviceId;
   throw new Error(
@@ -110,9 +114,13 @@ export function registerDeviceCommands(program: Command): void {
     )
     .option("--json", "Emit JSON")
     .action(async (deviceId: string, userId: string | undefined, opts: { json?: boolean }) => {
-      const path = userId
-        ? `/devices/${encodeURIComponent(deviceId)}/claim/${encodeURIComponent(userId)}`
-        : `/devices/${encodeURIComponent(deviceId)}/claim`;
+      given(deviceId, "deviceId");
+      // An empty userId must not turn "claim for that user" into "claim for me".
+      const forUser = given(userId, "userId");
+      const path =
+        forUser !== undefined
+          ? `/devices/${encodeURIComponent(deviceId)}/claim/${encodeURIComponent(forUser)}`
+          : `/devices/${encodeURIComponent(deviceId)}/claim`;
       const res = await apiRequest<unknown>({ method: "PUT", path, auth: true });
       emit(res, opts.json);
     });
@@ -123,6 +131,7 @@ export function registerDeviceCommands(program: Command): void {
     .option("--json", "Emit JSON")
     .option("-y, --yes", "Skip the confirmation prompt")
     .action(async (deviceId: string, opts: { json?: boolean; yes?: boolean }) => {
+      given(deviceId, "deviceId");
       await confirmOrAbort(`Remove your claim on device ${deviceId}?`, opts.yes);
       const res = await apiRequest<unknown>({
         method: "DELETE",
@@ -148,10 +157,13 @@ export function registerDeviceCommands(program: Command): void {
         deviceId: string | undefined,
         opts: { desired?: string; set?: string[]; json?: boolean },
       ) => {
-        const desired: Record<string, unknown> = opts.desired ? JSON.parse(opts.desired) : {};
+        const json = given(opts.desired, "--desired");
+        const desired: Record<string, unknown> = json !== undefined ? JSON.parse(json) : {};
         for (const pair of opts.set ?? []) {
           const idx = pair.indexOf("=");
-          if (idx < 0) throw new Error(`--set expects key=value, got: ${pair}`);
+          if (idx < 0 || pair.slice(0, idx).trim().length === 0) {
+            throw new Error(`--set expects key=value, got: ${pair}`);
+          }
           const k = pair.slice(0, idx);
           const v = pair.slice(idx + 1);
           desired[k] = tryJson(v);
@@ -186,7 +198,7 @@ export function registerDeviceCommands(program: Command): void {
           `unknown command '${command}'. Allowed: ${DEVICE_COMMANDS.join(", ")}`,
         );
       }
-      const deviceId = arg2 !== undefined ? arg1 : resolveDeviceId(undefined);
+      const deviceId = arg2 !== undefined ? given(arg1, "deviceId") : resolveDeviceId(undefined);
       const warning =
         command === "resetWiFiCredentials"
           ? `resetWiFiCredentials clears Wi-Fi on device ${deviceId} — it must then ` +
@@ -219,7 +231,7 @@ export function registerDeviceCommands(program: Command): void {
       if (state !== "on" && state !== "off") {
         throw new Error("pump state must be 'on' or 'off'");
       }
-      const deviceId = arg2 !== undefined ? arg1 : resolveDeviceId(undefined);
+      const deviceId = arg2 !== undefined ? given(arg1, "deviceId") : resolveDeviceId(undefined);
       if (state === "on") {
         await confirmOrAbort(`Turn the pump ON for device ${deviceId}?`, opts.yes);
       }
@@ -245,8 +257,11 @@ export function registerDeviceCommands(program: Command): void {
         },
       ) => {
         const desired: Record<string, unknown> = {};
-        const slot = opts.slot;
-        if (opts.enabled) {
+        // An empty --slot must not fall back to slot 1.
+        const slot = given(opts.slot, "--slot");
+        given(opts.enabled, "--enabled");
+        given(opts.time, "--time");
+        if (opts.enabled !== undefined) {
           if (opts.enabled !== "on" && opts.enabled !== "off") {
             throw new Error("--enabled must be 'on' or 'off'");
           }
@@ -261,7 +276,7 @@ export function registerDeviceCommands(program: Command): void {
           if (!key) throw new Error("--slot must be 1, 2, or 3");
           desired[key] = opts.enabled;
         }
-        if (opts.time) {
+        if (opts.time !== undefined) {
           const key =
             !slot || slot === "1"
               ? "refillTimeOne"
@@ -308,19 +323,26 @@ export function registerDeviceCommands(program: Command): void {
         },
       ) => {
         const desired: Record<string, unknown> = {};
-        if (opts.maxPumpDuration) {
+        // Number("") is 0, so an empty --min-flow-rate would be sent as 0.
+        given(opts.maxPumpDuration, "--max-pump-duration");
+        given(opts.refillInterval, "--refill-interval");
+        given(opts.maxPubInterval, "--max-pub-interval");
+        given(opts.hMaxPubInterval, "--h-max-pub-interval");
+        given(opts.leakageDetection, "--leakage-detection");
+        given(opts.minFlowRate, "--min-flow-rate");
+        if (opts.maxPumpDuration !== undefined) {
           desired["maxPumpDuration"] = assertDuration(opts.maxPumpDuration, "--max-pump-duration", "min");
         }
-        if (opts.refillInterval) {
+        if (opts.refillInterval !== undefined) {
           desired["refillInterval"] = assertDuration(opts.refillInterval, "--refill-interval", "days");
         }
-        if (opts.maxPubInterval) {
+        if (opts.maxPubInterval !== undefined) {
           desired["maxPubInterval"] = assertDuration(opts.maxPubInterval, "--max-pub-interval", "s");
         }
-        if (opts.hMaxPubInterval) {
+        if (opts.hMaxPubInterval !== undefined) {
           desired["hMaxPubInterval"] = assertDuration(opts.hMaxPubInterval, "--h-max-pub-interval", "s");
         }
-        if (opts.leakageDetection) {
+        if (opts.leakageDetection !== undefined) {
           if (opts.leakageDetection !== "on" && opts.leakageDetection !== "off") {
             throw new Error("--leakage-detection must be 'on' or 'off'");
           }
@@ -360,6 +382,7 @@ export function registerDeviceCommands(program: Command): void {
         if (opts.level !== undefined && !LOG_LEVELS.includes(opts.level)) {
           throw new Error(`unknown --level '${opts.level}'. Allowed: ${LOG_LEVELS.join(", ")}`);
         }
+        given(opts.type, "--type");
         const res = await apiRequest<unknown>({
           path: `/devices/${encodeURIComponent(resolveDeviceId(deviceId))}/log`,
           query: {
@@ -370,8 +393,8 @@ export function registerDeviceCommands(program: Command): void {
         });
         const body = unwrap<unknown>(res);
         let rows = toLogRows(body);
-        if (opts.type) rows = rows.filter((r) => r.type === opts.type);
-        if (opts.level) rows = rows.filter((r) => r.level === opts.level);
+        if (opts.type !== undefined) rows = rows.filter((r) => r.type === opts.type);
+        if (opts.level !== undefined) rows = rows.filter((r) => r.level === opts.level);
         rows.sort((a, b) => Number(a.timestamp_utc ?? 0) - Number(b.timestamp_utc ?? 0));
         if (opts.json) {
           printJson(rows);
