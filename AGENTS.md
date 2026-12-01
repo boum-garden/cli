@@ -98,7 +98,9 @@ These are what a reviewer should check.
    (`2026-02-30` becomes 2 March) and reads a bare `7` as July 2001.
    `data get <a> <b>` tells `<FROM> <TO>` from `<deviceId> <FROM>` with
    `looksLikeTime`, which is loose on purpose: a misspelled date has to reach
-   the normalizer and be refused there, not be sent as a device id.
+   the normalizer and be refused there, not be sent as a device id. It must
+   say yes to everything the normalizer accepts, padded with whitespace or
+   not; a test in `time.test.ts` holds the two together.
 5. **Stdin is read only through `prompt()`.** A second reader on the same
    stream loses input and can make the process exit 0 without doing its work.
 6. **A failed command exits non-zero.** Throw an `Error` from the command's
