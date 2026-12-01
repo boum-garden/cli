@@ -21,6 +21,8 @@ export interface ApiRequest {
 export interface ApiReply {
   status?: number;
   body?: unknown;
+  /** Extra response headers, e.g. `Location`. */
+  headers?: Record<string, string>;
 }
 
 export interface CliResult {
@@ -86,8 +88,8 @@ export class TestCli {
           body: text.length > 0 ? JSON.parse(text) : undefined,
         };
         cli.requests.push(seen);
-        const { status = 200, body } = cli.reply(seen);
-        res.writeHead(status, { "Content-Type": "application/json" });
+        const { status = 200, body, headers } = cli.reply(seen);
+        res.writeHead(status, { "Content-Type": "application/json", ...headers });
         res.end(body === undefined ? "" : JSON.stringify(body));
       });
     });
