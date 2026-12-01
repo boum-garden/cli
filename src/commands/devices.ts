@@ -10,6 +10,10 @@ const DEVICE_COLUMNS = ["deviceId", "state", "lastSeen", "createdAt"];
 // Device commands the CLI permits (a deliberate subset of what the API accepts).
 const DEVICE_COMMANDS = ["resetWiFiCredentials", "restartDevice", "resetLastPumped"];
 
+// The levels `logs --level` accepts. The filter runs in the CLI, so any other
+// value would match nothing and look like a device without logs.
+const LOG_LEVELS = ["info", "warning", "error", "debug"];
+
 function resolveDeviceId(arg: string | undefined): string {
   if (arg && arg.length > 0) return arg;
   const cfg = loadConfig();
@@ -346,13 +350,16 @@ export function registerDeviceCommands(program: Command): void {
     .option("-f, --from <time>", "Start: relative offset (1h, 30m, 7d) or ISO 8601", "24h")
     .option("-t, --to <time>", "End: 'now' (default), relative offset or ISO 8601")
     .option("--type <type>", "Only logs of this type, e.g. ntpSyncFailed")
-    .option("--level <level>", "Only logs of this level: info, warning, error, debug")
+    .option("--level <level>", `Only logs of this level: ${LOG_LEVELS.join(", ")}`)
     .option("--json", "Emit JSON")
     .action(
       async (
         deviceId: string | undefined,
         opts: { from: string; to?: string; type?: string; level?: string; json?: boolean },
       ) => {
+        if (opts.level !== undefined && !LOG_LEVELS.includes(opts.level)) {
+          throw new Error(`unknown --level '${opts.level}'. Allowed: ${LOG_LEVELS.join(", ")}`);
+        }
         const res = await apiRequest<unknown>({
           path: `/devices/${encodeURIComponent(resolveDeviceId(deviceId))}/log`,
           query: {
