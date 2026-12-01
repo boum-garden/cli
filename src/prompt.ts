@@ -1,5 +1,12 @@
 import * as readline from "readline";
 
+const NO_ANSWER = "no answer: input ended before the prompt was answered";
+
+/**
+ * Ask a question on stderr and read the answer from stdin. Rejects when the
+ * input ends without an answer (closed stdin, e.g. in a script or cron job),
+ * so an unanswered prompt fails the command and is not mistaken for success.
+ */
 export function prompt(
   question: string,
   opts: { hidden?: boolean; default?: string } = {},
@@ -7,11 +14,23 @@ export function prompt(
   if (!opts.hidden) {
     const hasDefault = opts.default !== undefined && opts.default !== "";
     const q = hasDefault ? `${question.replace(/:\s*$/, "")} [${opts.default}]: ` : question;
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
-      rl.question(q, (answer) => {
+      let answered = false;
+      const settle = (answer: string) => {
+        if (answered) return;
+        answered = true;
         rl.close();
         resolve(answer.trim() === "" && hasDefault ? opts.default! : answer);
+      };
+      rl.question(q, settle);
+      // A last line without a trailing newline (`printf y | boum …`) arrives
+      // as a 'line' event when the input ends, not through question().
+      rl.on("line", settle);
+      rl.on("close", () => {
+        if (answered) return;
+        process.stderr.write("\n");
+        reject(new Error(NO_ANSWER));
       });
     });
   }
@@ -28,9 +47,15 @@ export function prompt(
       if (isTTY) stdin.setRawMode(wasRaw);
       stdin.pause();
       stdin.removeListener("data", onData);
+      stdin.removeListener("end", onEnd);
       process.stderr.write("\n");
       if (err) reject(err);
       else resolve(result ?? "");
+    };
+    // Input ended without a newline: use what was piped in, or fail if nothing was.
+    const onEnd = () => {
+      if (value.length > 0) finish(null, value);
+      else finish(new Error(NO_ANSWER));
     };
     const onData = (chunk: string) => {
       for (const ch of chunk) {
@@ -51,5 +76,6 @@ export function prompt(
       }
     };
     stdin.on("data", onData);
+    stdin.once("end", onEnd);
   });
 }

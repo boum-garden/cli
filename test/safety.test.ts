@@ -27,12 +27,19 @@ describe("devices pump", () => {
     assert.equal(t.cli.requests.length, 0);
   });
 
-  // Known bug: with no terminal to answer (a script or cron job without
-  // --yes) the CLI prints the question, sends nothing and exits 0, so the
-  // caller cannot tell that the pump was not switched on.
-  it("exits non-zero when stdin ends without an answer", { todo: "exits 0 although nothing was sent" }, async () => {
+  // With no terminal to answer (a script or cron job without --yes) the
+  // command must fail, so the caller can tell the pump was not switched on.
+  it("fails and points at --yes when stdin ends without an answer", async () => {
     const r = await t.cli.run(["devices", "pump", "on"]);
-    assert.notEqual(r.code, 0);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /aborted: no answer/);
+    assert.match(r.stderr, /--yes/);
+  });
+
+  it("accepts an answer that is not followed by a newline", async () => {
+    const r = await t.cli.run(["devices", "pump", "on"], { stdin: "y" });
+    assert.equal(r.code, 0);
+    assert.deepEqual(t.cli.only.body, desired({ pumpState: "on" }));
   });
 
   for (const answer of ["y", "yes", "Y", "YES"]) {
@@ -134,6 +141,15 @@ describe("devices cmd", () => {
     });
   }
 
+  for (const command of ["restartDevice", "resetWiFiCredentials"]) {
+    it(`fails and sends nothing when the question for ${command} gets no answer`, async () => {
+      const r = await t.cli.run(["devices", "cmd", command]);
+      assert.equal(r.code, 1);
+      assert.match(r.stderr, /aborted: no answer/);
+      assert.equal(t.cli.requests.length, 0);
+    });
+  }
+
   it("sends resetLastPumped without asking", async () => {
     const r = await t.cli.run(["devices", "cmd", "resetLastPumped"]);
     assert.equal(r.code, 0);
@@ -161,6 +177,13 @@ describe("devices unclaim", () => {
     const r = await t.cli.run(["devices", "unclaim", DEVICE], { stdin: "n\n" });
     assert.equal(r.code, 1);
     assert.match(r.stderr, new RegExp(`Remove your claim on device ${DEVICE}\\?`));
+    assert.equal(t.cli.requests.length, 0);
+  });
+
+  it("fails and sends nothing when the question gets no answer", async () => {
+    const r = await t.cli.run(["devices", "unclaim", DEVICE]);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /aborted: no answer/);
     assert.equal(t.cli.requests.length, 0);
   });
 

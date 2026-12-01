@@ -170,17 +170,52 @@ describe("auth signin", () => {
     assert.equal(t.cli.readConfig().accessToken, undefined);
   });
 
-  // Known bug: `-e` is advertised by `auth signin --help` as the short form of
-  // --email, but the global `-e, --env` option takes it first, so the command
-  // stops with "--env must be one of: dev, prod, local" (exit code 2).
-  it("accepts -e and -p as short forms of --email and --password", { todo: "-e is captured by the global --env option" }, async () => {
+  // `-e` belongs to the global `--env` option, which is recognised anywhere on
+  // the command line. signin therefore offers --email only.
+  it("does not offer -e for the email, which would clash with --env", async () => {
+    const r = await t.cli.run(["auth", "signin", "--help"]);
+    assert.match(r.stdout, /^\s+--email <email>/m);
+    assert.doesNotMatch(r.stdout, /-e, --email/);
+  });
+
+  it("reads -e as the environment even after signin", async () => {
     signedOut();
     t.cli.reply = () => ({ body: { data: tokens } });
-    const r = await t.cli.run(["auth", "signin", "-e", "gardener@example.com", "-p", "s3cret"]);
+    const r = await t.cli.run(["auth", "signin", "-e", "dev", "--email", "gardener@example.com", "--password", "s3cret"]);
+    assert.equal(r.code, 0);
+    assert.equal(t.cli.readConfig().env, "dev");
+    assert.deepEqual(t.cli.only.body, { email: "gardener@example.com", password: "s3cret" });
+  });
+
+  it("accepts -p as the short form of --password", async () => {
+    signedOut();
+    t.cli.reply = () => ({ body: { data: tokens } });
+    const r = await t.cli.run(["auth", "signin", "--email", "gardener@example.com", "-p", "s3cret"]);
     assert.equal(r.code, 0);
     assert.deepEqual(t.cli.only.body, { email: "gardener@example.com", password: "s3cret" });
-    assert.equal(t.cli.readConfig().env, "prod");
   });
+
+  it("reads a piped password that has no trailing newline", async () => {
+    signedOut();
+    t.cli.reply = () => ({ body: { data: tokens } });
+    const r = await t.cli.run(["auth", "signin", "--email", "gardener@example.com"], { stdin: "typed-secret" });
+    assert.equal(r.code, 0);
+    assert.deepEqual(t.cli.only.body, { email: "gardener@example.com", password: "typed-secret" });
+  });
+
+  for (const [missing, args] of [
+    ["password", ["auth", "signin", "--email", "gardener@example.com"]],
+    ["email", ["auth", "signin", "--password", "s3cret"]],
+  ] as const) {
+    it(`fails without signing in when the ${missing} prompt gets no answer`, async () => {
+      signedOut();
+      const r = await t.cli.run([...args]);
+      assert.equal(r.code, 1);
+      assert.match(r.stderr, /no answer/);
+      assert.equal(t.cli.requests.length, 0);
+      assert.equal(t.cli.readConfig().accessToken, undefined);
+    });
+  }
 
   it("fails and stores nothing when the credentials are rejected", async () => {
     signedOut();

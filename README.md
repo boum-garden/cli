@@ -114,7 +114,8 @@ Allowed device commands: `resetWiFiCredentials`, `restartDevice`, and
 
 `unclaim`, `pump … on`, `cmd … resetWiFiCredentials` and `cmd … restartDevice`
 ask for confirmation before running. Pass `-y` / `--yes` to skip the prompt
-(e.g. in scripts).
+(e.g. in scripts). If nothing answers the prompt, the command fails without
+sending anything.
 
 `tune` writes to `state.desired`. `--max-pub-interval` / `--h-max-pub-interval`
 set the maximum time between measurements below / above 90% battery. Each
