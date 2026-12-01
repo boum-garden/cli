@@ -225,6 +225,12 @@ Useful scripts:
   account and never contact the Boum API.
 - `npm run clean`: remove `dist/` and the test build
 
+CI runs the build and the tests on every pull request and on `main`, on Node
+18, 20, 22 and 24.
+
+Guidance for AI coding assistants, and a compact description of how the API
+behaves, is in [AGENTS.md](AGENTS.md).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
