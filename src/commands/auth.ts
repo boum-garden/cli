@@ -16,7 +16,8 @@ export function registerAuthCommands(program: Command): void {
   auth
     .command("signin")
     .description("Sign in and store tokens (POST /auth/signin)")
-    .option("-e, --email <email>", "Account email")
+    // No `-e` short form: the global `-e, --env` option would take it first.
+    .option("--email <email>", "Account email")
     .option("-p, --password <password>", "Account password")
     .option("--json", "Emit JSON")
     .action(async (opts: { email?: string; password?: string; json?: boolean }) => {

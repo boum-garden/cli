@@ -114,7 +114,8 @@ Allowed device commands: `resetWiFiCredentials`, `restartDevice`, and
 
 `unclaim`, `pump … on`, `cmd … resetWiFiCredentials` and `cmd … restartDevice`
 ask for confirmation before running. Pass `-y` / `--yes` to skip the prompt
-(e.g. in scripts).
+(e.g. in scripts). If nothing answers the prompt, the command fails without
+sending anything.
 
 `tune` writes to `state.desired`. `--max-pub-interval` / `--h-max-pub-interval`
 set the maximum time between measurements below / above 90% battery. Each
@@ -124,8 +125,8 @@ duration flag has a fixed unit: `--max-pump-duration` in minutes (`40min`),
 
 `logs` lists the logs and alerts the device sent (`reset`, `pumpStarted`,
 `ntpSyncFailed`, …), oldest first. `--from` / `--to` take a relative offset
-(`1h`, `30m`, `7d`), `now` or an ISO 8601 timestamp; `--type` and `--level`
-filter the result.
+(`1h`, `30m`, `7d`) or an ISO 8601 timestamp, and `--to` also accepts `now`;
+`--type` and `--level` filter the result.
 
 ### Telemetry Data
 
@@ -137,9 +138,9 @@ boum data last-24h [deviceId]
 boum data last-7d [deviceId]
 ```
 
-`FROM` and `TO` accept `now`, a relative offset such as `7d`, `1h`, `30m`
-(counted back from now; units are `s`, `m`, `h`, `d`, `w`, `mo` and `y`), or
-an ISO 8601 timestamp:
+`FROM` and `TO` accept a relative offset such as `7d`, `1h`, `30m` (counted
+back from now; units are `s`, `m`, `h`, `d`, `w`, `mo` and `y`) or an ISO 8601
+timestamp. `TO` can also be `now`:
 
 ```sh
 boum data get <deviceId> 7d now
@@ -219,7 +220,10 @@ Useful scripts:
 - `npm run build`: compile TypeScript into `dist/`
 - `npm run dev`: compile in watch mode
 - `npm run start`: run `dist/index.js`
-- `npm run clean`: remove `dist/`
+- `npm test`: type-check and run the test suite. The tests run the real CLI
+  against a mock API on localhost with a throwaway config, so they need no
+  account and never contact the Boum API.
+- `npm run clean`: remove `dist/` and the test build
 
 ## License
 

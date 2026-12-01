@@ -11,18 +11,33 @@ const DATA_SHORTCUTS = ["last-hour", "last-24h", "last-7d"];
 const RELATIVE_TIME = /^-?(\d+)(mo|[smhdwMy])$/;
 
 /**
- * Normalise a FROM/TO time argument: a relative offset like `7d`, `1h`, `30m`
- * or `1mo` (a leading `-` is optional and added back for the server), or an
- * absolute ISO 8601 timestamp, which is sent in UTC with its `Z` — the API
- * rejects a time without an offset. Returns undefined for empty input and for
- * `now` — the API treats an omitted bound as the current time — and throws a
- * descriptive error for anything else.
+ * Normalise one bound of a time window: a relative offset like `7d`, `1h`,
+ * `30m` or `1mo` (a leading `-` is optional and added back for the server),
+ * or an absolute ISO 8601 timestamp, which is sent in UTC with its `Z` — the
+ * API rejects a time without an offset. Returns undefined for empty input,
+ * meaning "not given", and throws a descriptive error for anything it cannot
+ * read.
+ *
+ * `now` is only meaningful as the end: the API treats an omitted end as the
+ * current time, so it becomes undefined there. As the start it is refused —
+ * the window would be empty, and leaving the start out would make the API
+ * fall back to its default of the last 24 hours.
  */
-export function normalizeTime(input: string | undefined, label: string): string | undefined {
+function parseTime(
+  input: string | undefined,
+  label: string,
+  bound: "start" | "end",
+): string | undefined {
   if (!input) return undefined;
   const trimmed = input.trim();
   if (trimmed.length === 0) return undefined;
-  if (trimmed === "now") return undefined;
+  if (trimmed === "now") {
+    if (bound === "end") return undefined;
+    throw new Error(
+      `invalid ${label} 'now' — the window would be empty; give a start in the ` +
+        "past, such as 1h or 7d",
+    );
+  }
   // Relative offset into the past — accepted with or without a leading '-'.
   const rel = RELATIVE_TIME.exec(trimmed);
   if (rel) return `-${rel[1]}${rel[2] === "M" ? "mo" : rel[2]}`;
@@ -31,9 +46,19 @@ export function normalizeTime(input: string | undefined, label: string): string 
     return parsed.toISOString().replace(/\.\d{3}Z$/, "Z");
   }
   throw new Error(
-    `invalid ${label} '${input}' — use 'now', a relative offset like 7d, 1h ` +
-      "or 30m, or an ISO 8601 timestamp",
+    `invalid ${label} '${input}' — use ${bound === "end" ? "'now', " : ""}a relative ` +
+      "offset like 7d, 1h or 30m, or an ISO 8601 timestamp",
   );
+}
+
+/** Normalise the start of a time window (FROM / --from). See parseTime; `now` is refused. */
+export function normalizeStartTime(input: string | undefined, label: string): string | undefined {
+  return parseTime(input, label, "start");
+}
+
+/** Normalise the end of a time window (TO / --to). See parseTime; `now` means "until now". */
+export function normalizeEndTime(input: string | undefined, label: string): string | undefined {
+  return parseTime(input, label, "end");
 }
 
 function resolveDeviceId(explicit: string | undefined, optDevice: string | undefined): string {
@@ -60,8 +85,8 @@ export function registerDataCommands(program: Command): void {
       "\nUsage:\n" +
         "  boum data get <deviceId> <FROM> <TO>\n" +
         "  boum data get <FROM> <TO>          (uses defaultDeviceId or --device)\n" +
-        "\nFROM/TO accept 'now', a relative offset like 7d, 1h or 30m (counted back\n" +
-        "from now), or an ISO 8601 timestamp.",
+        "\nFROM/TO accept a relative offset like 7d, 1h or 30m (counted back from\n" +
+        "now) or an ISO 8601 timestamp. TO can also be 'now'.",
     )
     .action(
       async (
@@ -104,8 +129,8 @@ export function registerDataCommands(program: Command): void {
           path: `/devices/${encodeURIComponent(deviceId)}/data`,
           query: {
             interval: opts.interval,
-            timeStart: normalizeTime(from, "FROM"),
-            timeEnd: normalizeTime(to, "TO"),
+            timeStart: normalizeStartTime(from, "FROM"),
+            timeEnd: normalizeEndTime(to, "TO"),
           },
           auth: true,
         });
