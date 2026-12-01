@@ -3,6 +3,7 @@ import { apiRequest, unwrap } from "../http";
 import { printJson, printTable } from "../output";
 import { loadConfig } from "../config";
 import { prompt } from "../prompt";
+import { normalizeTime } from "./data";
 
 const DEVICE_COLUMNS = ["deviceId", "state", "lastSeen", "createdAt"];
 
@@ -339,6 +340,55 @@ export function registerDeviceCommands(program: Command): void {
       },
     );
 
+  devices
+    .command("logs [deviceId]")
+    .description("Device logs / alerts sent by the device — GET /devices/:deviceId/log")
+    .option("-f, --from <time>", "Start: relative offset (1h, 30m, 7d) or ISO 8601", "24h")
+    .option("-t, --to <time>", "End: 'now' (default), relative offset or ISO 8601")
+    .option("--type <type>", "Only logs of this type, e.g. ntpSyncFailed")
+    .option("--level <level>", "Only logs of this level: info, warning, error, debug")
+    .option("--json", "Emit JSON")
+    .action(
+      async (
+        deviceId: string | undefined,
+        opts: { from: string; to?: string; type?: string; level?: string; json?: boolean },
+      ) => {
+        const res = await apiRequest<unknown>({
+          path: `/devices/${encodeURIComponent(resolveDeviceId(deviceId))}/log`,
+          query: {
+            timeStart: normalizeTime(opts.from, "--from") ?? "-24h",
+            timeEnd: normalizeTime(opts.to, "--to"),
+          },
+          auth: true,
+        });
+        const body = unwrap<unknown>(res);
+        let rows = toLogRows(body);
+        if (opts.type) rows = rows.filter((r) => r.type === opts.type);
+        if (opts.level) rows = rows.filter((r) => r.level === opts.level);
+        rows.sort((a, b) => Number(a.timestamp_utc ?? 0) - Number(b.timestamp_utc ?? 0));
+        if (opts.json) {
+          printJson(rows);
+          return;
+        }
+        // the API flattens the payload into `payload.<key>` fields
+        const table = rows.map((r) => ({
+          ...r,
+          payload: Object.entries(r)
+            .filter(([k]) => k.startsWith("payload."))
+            .map(([k, v]) => `${k.slice("payload.".length)}=${String(v)}`)
+            .join(" "),
+        }));
+        printTable(table, ["timestamp", "type", "level", "message", "payload"]);
+      },
+    );
+
+}
+
+/** The API returns either an array of log rows or an object keyed by timestamp. */
+function toLogRows(body: unknown): Record<string, unknown>[] {
+  if (Array.isArray(body)) return body as Record<string, unknown>[];
+  if (body && typeof body === "object") return Object.values(body as Record<string, Record<string, unknown>>);
+  return [];
 }
 
 function tryJson(v: string): unknown {

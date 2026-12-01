@@ -6,24 +6,29 @@ import { printJson, printTable } from "../output";
 // Sibling `data` subcommands, so `data get last-hour ...` can be caught early.
 const DATA_SHORTCUTS = ["last-hour", "last-24h", "last-7d"];
 
+// A relative offset: digits plus a unit. The API spells months `mo`; `M` is
+// accepted as input too and translated.
+const RELATIVE_TIME = /^-?(\d+)(mo|[smhdwMy])$/;
+
 /**
  * Normalise a FROM/TO time argument: a relative offset like `7d`, `1h`, `30m`
- * (a leading `-` is optional and added back for the server), or an absolute
- * ISO 8601 timestamp. Returns undefined for empty input and for `now` — the
- * API treats an omitted bound as the current time — and throws a descriptive
- * error for anything else.
+ * or `1mo` (a leading `-` is optional and added back for the server), or an
+ * absolute ISO 8601 timestamp, which is sent in UTC with its `Z` — the API
+ * rejects a time without an offset. Returns undefined for empty input and for
+ * `now` — the API treats an omitted bound as the current time — and throws a
+ * descriptive error for anything else.
  */
-function normalizeTime(input: string | undefined, label: string): string | undefined {
+export function normalizeTime(input: string | undefined, label: string): string | undefined {
   if (!input) return undefined;
   const trimmed = input.trim();
   if (trimmed.length === 0) return undefined;
   if (trimmed === "now") return undefined;
   // Relative offset into the past — accepted with or without a leading '-'.
-  const rel = /^-?(\d+[smhdwMy])$/.exec(trimmed);
-  if (rel) return `-${rel[1]}`;
+  const rel = RELATIVE_TIME.exec(trimmed);
+  if (rel) return `-${rel[1]}${rel[2] === "M" ? "mo" : rel[2]}`;
   const parsed = new Date(trimmed);
   if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toISOString().replace(/\.\d{3}Z$/, "").replace(/Z$/, "");
+    return parsed.toISOString().replace(/\.\d{3}Z$/, "Z");
   }
   throw new Error(
     `invalid ${label} '${input}' — use 'now', a relative offset like 7d, 1h ` +
@@ -171,6 +176,6 @@ export function registerDataCommands(program: Command): void {
 function looksLikeTime(s: string | undefined): boolean {
   if (!s) return false;
   if (s === "now") return true;
-  if (/^-?\d+[smhdwMy]$/.test(s)) return true;
+  if (RELATIVE_TIME.test(s)) return true;
   return !Number.isNaN(new Date(s).getTime()) && /\d{4}-\d{2}-\d{2}/.test(s);
 }
