@@ -47,8 +47,6 @@ backend source is the authority; if it and this section disagree, say so.
 - The access token goes into `Authorization` raw, without `Bearer`.
 - A success is `{ "data": ..., "message": ... }`. An error is a non-2xx status
   with `{ "message": ... }`.
-- Every device change is `PATCH /devices/:id` with
-  `{ "state": { "desired": { ... } } }`.
 - `timeStart` / `timeEnd`, on both `/data` and `/log`:
   - An absolute time needs a UTC offset: `2026-12-01T08:50:00Z`. Without the
     `Z` the API answers 500.
@@ -56,11 +54,18 @@ backend source is the authority; if it and this section disagree, say so.
   - Relative offsets are `-<n>` plus `s`, `m`, `h`, `d`, `w` or `y`. Months are
     `mo`, not `M`.
   - No parameters means the last 24 hours.
-- Any bad value comes back as the same generic 500, so the CLI has to validate
-  input before sending.
+- A bad `timeStart` or `timeEnd` comes back as a generic 500 with no detail,
+  so the CLI has to validate input before sending.
 - `GET /devices/:id/log` returns everything in the window at once, oldest
   first. Large windows fail with a 502 (seen at about 180 days for one device).
-- From the backend source, not checked live:
+- From the CLI code and the backend source, not checked live (no changing
+  request was sent while this was written):
+  - A change to a device's state or settings (`update`, `cmd`, `pump`,
+    `refill`, `tune`) is `PATCH /devices/:id` with
+    `{ "state": { "desired": { ... } } }`.
+  - Claims use their own endpoints and send no body. `claim` is
+    `PUT /devices/:id/claim`, or `PUT /devices/:id/claim/:userId` for another
+    user. `unclaim` is `DELETE /devices/:id/claim`.
   - The API answers 401 both for an expired token and for a device the user
     may not access.
   - Log levels are `info`, `warning`, `error` and `debug`, in lower case. The
@@ -99,7 +104,7 @@ These are what a reviewer should check.
    `API.md`, both in its section and in the reference table. `API.md`
    describes the raw API, so mention CLI-only behaviour there only where the
    CLI differs from the API, as with the log filters. Commands that print data
-   have `--json`.
+   from the API have `--json`.
 8. **`-e` is the global `--env`** and is recognised anywhere on the command
    line. Do not reuse a global short flag in a subcommand.
 9. **No new dependencies** without asking first.
