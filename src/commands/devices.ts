@@ -356,8 +356,8 @@ export function registerDeviceCommands(program: Command): void {
         const res = await apiRequest<unknown>({
           path: `/devices/${encodeURIComponent(resolveDeviceId(deviceId))}/log`,
           query: {
-            timeStart: logTime(opts.from, "--from") ?? "-24h",
-            timeEnd: logTime(opts.to, "--to"),
+            timeStart: normalizeTime(opts.from, "--from") ?? "-24h",
+            timeEnd: normalizeTime(opts.to, "--to"),
           },
           auth: true,
         });
@@ -382,16 +382,6 @@ export function registerDeviceCommands(program: Command): void {
       },
     );
 
-}
-
-/**
- * Like normalizeTime, but absolute times keep their UTC 'Z': the log query
- * passes them to InfluxDB as RFC 3339 time literals, which require it.
- */
-function logTime(input: string | undefined, label: string): string | undefined {
-  const t = normalizeTime(input, label);
-  if (t === undefined || t.startsWith("-")) return t;
-  return new Date(t + "Z").toISOString().replace(/\.\d{3}Z$/, "Z");
 }
 
 /** The API returns either an array of log rows or an object keyed by timestamp. */
