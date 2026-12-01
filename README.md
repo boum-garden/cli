@@ -138,7 +138,8 @@ boum data last-7d [deviceId]
 ```
 
 `FROM` and `TO` accept `now`, a relative offset such as `7d`, `1h`, `30m`
-(counted back from now), or an ISO 8601 timestamp:
+(counted back from now; units are `s`, `m`, `h`, `d`, `w`, `mo` and `y`), or
+an ISO 8601 timestamp:
 
 ```sh
 boum data get <deviceId> 7d now

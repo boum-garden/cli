@@ -216,8 +216,11 @@ CLI: `boum data get` and the `last-*` shortcuts.
 Query parameters:
 
 - `interval` — aggregation bucket, e.g. `10s`, `1m`, `1h`.
-- `timeStart`, `timeEnd` — relative tokens (`-7d`, `-1h`, `-30m`) or absolute
-  ISO 8601 timestamps. Omit `timeEnd` for "until now".
+- `timeStart`, `timeEnd` — relative tokens (`-7d`, `-1h`, `-30m`; a month is
+  `-1mo`) or absolute RFC 3339 timestamps with a UTC offset
+  (`2026-05-01T00:00:00Z`). A time without `Z` or an offset is rejected with a
+  `500`; a bare date (`2026-05-01`) means midnight UTC. Omit `timeEnd` for
+  "until now".
 
 ```sh
 # Last 7 days at 1h resolution
@@ -227,8 +230,8 @@ curl -sS "$BASE/devices/$DEVICE/data?timeStart=-7d&interval=1h" \
 # Explicit window with absolute timestamps
 curl -sS -G "$BASE/devices/$DEVICE/data" \
   -H "Authorization: $TOKEN" \
-  --data-urlencode 'timeStart=2026-05-01T00:00:00' \
-  --data-urlencode 'timeEnd=2026-05-08T00:00:00' \
+  --data-urlencode 'timeStart=2026-05-01T00:00:00Z' \
+  --data-urlencode 'timeEnd=2026-05-08T00:00:00Z' \
   --data-urlencode 'interval=1h'
 ```
 
