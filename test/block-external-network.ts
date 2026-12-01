@@ -11,7 +11,11 @@ globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters
   if (allowedOrigin.length === 0 || !url.startsWith(`${allowedOrigin}/`)) {
     throw new Error(`test guard: blocked request to ${url}`);
   }
-  return realFetch(input, init);
+  // fetch follows redirects by itself, without coming back through this
+  // wrapper. A redirect answered by the mock could therefore carry the
+  // request, and with a 307 or 308 its body, to another server. Refuse
+  // redirects altogether.
+  return realFetch(input, { ...init, redirect: "error" });
 }) as typeof fetch;
 
 export {};

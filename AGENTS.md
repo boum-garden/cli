@@ -120,7 +120,8 @@ These are what a reviewer should check.
   output and the exit code. `t.cli.reply` sets the mock API's answer.
 - Tests never contact the real API or read a real config.
   `test/block-external-network.ts` blocks every request that is not addressed
-  to the mock. Do not weaken it.
+  to the mock and refuses redirects. Do not weaken it;
+  `test/network-guard.test.ts` checks it.
 - For every refused input, assert that nothing was sent
   (`t.cli.requests.length === 0`).
 - Do not write a test that pins behaviour you believe is wrong. Report it, or
