@@ -121,7 +121,9 @@ These are what a reviewer should check.
 11. **The HTTP client never follows a redirect.** `doFetch` in `src/http.ts`
     asks for `redirect: "manual"` and reports a 3xx as an error. `fetch` would
     otherwise repeat the request at the new address, including its body: the
-    password on sign-in, the refresh token on a token refresh.
+    password on sign-in, the refresh token on a token refresh. The error names
+    only the scheme and host of the target. Its path, query and user part come
+    from the server and can carry a credential, so they are never printed.
 
 ## Tests
 

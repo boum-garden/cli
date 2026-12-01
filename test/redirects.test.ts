@@ -44,7 +44,7 @@ describe("redirects", () => {
       t.cli.reply = () => ({ status, headers: { Location: location } });
       const r = await t.cli.run(["auth", "signin", "--email", "gardener@example.com", "--password", "s3cret"]);
       assert.equal(r.code, 1);
-      assert.ok(r.stderr.includes(`the API answered ${status} with a redirect to ${location}`), r.stderr);
+      assert.ok(r.stderr.includes(`the API answered ${status} with a redirect to ${elsewhereUrl}. `), r.stderr);
       assert.match(r.stderr, /boum does not follow redirects/);
       assert.equal(t.cli.requests.length, 1);
       assert.deepEqual(reached, []);
@@ -88,8 +88,38 @@ describe("redirects", () => {
       req.path === "/devices/abc" ? { status: 301, headers: { Location: "/v1/devices/moved" } } : { body: { data: {} } };
     const r = await t.cli.run(["devices", "get", "abc"]);
     assert.equal(r.code, 1);
-    assert.match(r.stderr, /the API answered 301 with a redirect to \/v1\/devices\/moved/);
+    assert.match(r.stderr, /the API answered 301 with a redirect to another path on the same server\. /);
     assert.equal(t.cli.requests.length, 1);
+  });
+
+  // The target comes from the server and can carry a credential: a token in
+  // the query, a signed path, a user and password. Only its scheme and host
+  // are shown.
+  it("shows only the scheme and host of the target, never its path, query or user", async () => {
+    const host = elsewhereUrl.replace("http://", "");
+    for (const [location, shown] of [
+      [`${elsewhereUrl}/callback?accessToken=SECRET-QUERY#SECRET-FRAGMENT`, elsewhereUrl],
+      [`http://user:SECRET-USERINFO@${host}/SECRET-PATH/x`, elsewhereUrl],
+      ["/callback?accessToken=SECRET-RELATIVE", "another path on the same server"],
+      ["callback/SECRET-RELATIVE-PATH", "another path on the same server"],
+    ] as const) {
+      t.cli.reply = () => ({ status: 307, headers: { Location: location } });
+      const r = await t.cli.run(["devices", "get", "abc"]);
+      assert.equal(r.code, 1);
+      assert.ok(r.stderr.includes(`the API answered 307 with a redirect to ${shown}. `), r.stderr);
+      assert.ok(!(r.stdout + r.stderr).includes("SECRET"), `output must not contain the target of '${location}'`);
+    }
+    assert.deepEqual(reached, []);
+  });
+
+  it("reports a redirect whose target is missing or unusable without naming one", async () => {
+    for (const headers of [undefined, { Location: "http://[" }, { Location: "data:text/plain,SECRET-DATA" }]) {
+      t.cli.reply = () => ({ status: 307, headers });
+      const r = await t.cli.run(["devices", "get", "abc"]);
+      assert.equal(r.code, 1);
+      assert.ok(r.stderr.includes("the API answered 307 with a redirect. boum does not follow redirects"), r.stderr);
+      assert.ok(!r.stderr.includes("SECRET"), r.stderr);
+    }
   });
 
   it("never prints a token or password when it reports a redirect", async () => {

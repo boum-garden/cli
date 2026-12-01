@@ -219,7 +219,8 @@ following:
   it at a host you trust, and be cautious of commands others ask you to run.
 - **Redirects are not followed.** If the API answers with a redirect, `boum`
   stops with an error. Following it would repeat the request, and on sign-in
-  your password with it, at an address the API chose.
+  your password with it, at an address the API chose. The error names only the
+  host of that address, never its path or query.
 
 ## Development
 
