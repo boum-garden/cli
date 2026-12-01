@@ -125,8 +125,8 @@ duration flag has a fixed unit: `--max-pump-duration` in minutes (`40min`),
 
 `logs` lists the logs and alerts the device sent (`reset`, `pumpStarted`,
 `ntpSyncFailed`, …), oldest first. `--from` / `--to` take a relative offset
-(`1h`, `30m`, `7d`), `now` or an ISO 8601 timestamp; `--type` and `--level`
-filter the result.
+(`1h`, `30m`, `7d`) or an ISO 8601 timestamp, and `--to` also accepts `now`;
+`--type` and `--level` filter the result.
 
 ### Telemetry Data
 
@@ -138,9 +138,9 @@ boum data last-24h [deviceId]
 boum data last-7d [deviceId]
 ```
 
-`FROM` and `TO` accept `now`, a relative offset such as `7d`, `1h`, `30m`
-(counted back from now; units are `s`, `m`, `h`, `d`, `w`, `mo` and `y`), or
-an ISO 8601 timestamp:
+`FROM` and `TO` accept a relative offset such as `7d`, `1h`, `30m` (counted
+back from now; units are `s`, `m`, `h`, `d`, `w`, `mo` and `y`) or an ISO 8601
+timestamp. `TO` can also be `now`:
 
 ```sh
 boum data get <deviceId> 7d now

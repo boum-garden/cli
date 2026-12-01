@@ -3,7 +3,7 @@ import { apiRequest, unwrap } from "../http";
 import { printJson, printTable } from "../output";
 import { loadConfig } from "../config";
 import { prompt } from "../prompt";
-import { normalizeTime } from "./data";
+import { normalizeEndTime, normalizeStartTime } from "./data";
 
 const DEVICE_COLUMNS = ["deviceId", "state", "lastSeen", "createdAt"];
 
@@ -356,8 +356,8 @@ export function registerDeviceCommands(program: Command): void {
         const res = await apiRequest<unknown>({
           path: `/devices/${encodeURIComponent(resolveDeviceId(deviceId))}/log`,
           query: {
-            timeStart: normalizeTime(opts.from, "--from") ?? "-24h",
-            timeEnd: normalizeTime(opts.to, "--to"),
+            timeStart: normalizeStartTime(opts.from, "--from") ?? "-24h",
+            timeEnd: normalizeEndTime(opts.to, "--to"),
           },
           auth: true,
         });
