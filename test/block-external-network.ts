@@ -13,9 +13,11 @@ globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters
   }
   // fetch follows redirects by itself, without coming back through this
   // wrapper. A redirect answered by the mock could therefore carry the
-  // request, and with a 307 or 308 its body, to another server. Refuse
-  // redirects altogether.
-  return realFetch(input, { ...init, redirect: "error" });
+  // request, and with a 307 or 308 its body, to another server. So a request
+  // is never allowed to follow one. "manual" follows nothing and hands the
+  // 3xx answer to the caller, which is what the CLI asks for; anything else
+  // becomes an error.
+  return realFetch(input, { ...init, redirect: init?.redirect === "manual" ? "manual" : "error" });
 }) as typeof fetch;
 
 export {};

@@ -217,6 +217,9 @@ following:
 - **`baseUrlOverride` redirects everything.** `boum config set baseUrlOverride
   <url>` sends all requests, with your token attached, to that URL. Only point
   it at a host you trust, and be cautious of commands others ask you to run.
+- **Redirects are not followed.** If the API answers with a redirect, `boum`
+  stops with an error. Following it would repeat the request, and on sign-in
+  your password with it, at an address the API chose.
 
 ## Development
 

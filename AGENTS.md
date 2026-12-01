@@ -115,6 +115,10 @@ These are what a reviewer should check.
 9. **No new dependencies** without asking first.
 10. **The version is in two places**, `package.json` and `src/index.ts`. Change
     both; a test compares them.
+11. **The HTTP client never follows a redirect.** `doFetch` in `src/http.ts`
+    asks for `redirect: "manual"` and reports a 3xx as an error. `fetch` would
+    otherwise repeat the request at the new address, including its body: the
+    password on sign-in, the refresh token on a token refresh.
 
 ## Tests
 
@@ -125,7 +129,7 @@ These are what a reviewer should check.
   output and the exit code. `t.cli.reply` sets the mock API's answer.
 - Tests never contact the real API or read a real config.
   `test/block-external-network.ts` blocks every request that is not addressed
-  to the mock and refuses redirects. Do not weaken it;
+  to the mock and never lets a request follow a redirect. Do not weaken it;
   `test/network-guard.test.ts` checks it.
 - For every refused input, assert that nothing was sent
   (`t.cli.requests.length === 0`).
