@@ -10,13 +10,71 @@ const DATA_SHORTCUTS = ["last-hour", "last-24h", "last-7d"];
 // accepted as input too and translated.
 const RELATIVE_TIME = /^-?(\d+)(mo|[smhdwMy])$/;
 
+// An absolute time: a date, optionally followed by a time of day (seconds and
+// fractions are optional) and a UTC offset. `T` or a space separates the two.
+const ABSOLUTE_TIME =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?)?$/;
+
+/**
+ * Read an absolute time strictly. JavaScript's own `Date` parser is not used
+ * on user input: it accepts far too much and silently repairs what is wrong,
+ * turning `2026-02-30` into 2 March and a bare `7` into July 2001.
+ *
+ * Returns undefined when the text does not have the shape of a date or time,
+ * and throws when it has the shape but names no real point in time. A bare
+ * date is midnight UTC; a time without an offset is the machine's local time.
+ */
+function parseAbsoluteTime(text: string, label: string, raw: string): Date | undefined {
+  const m = ABSOLUTE_TIME.exec(text);
+  if (!m) return undefined;
+  const fail = (why: string): never => {
+    throw new Error(`invalid ${label} '${raw}' — ${why}`);
+  };
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  const hour = Number(m[4] ?? 0);
+  const minute = Number(m[5] ?? 0);
+  const second = Number(m[6] ?? 0);
+  const offset = m[7];
+
+  // An impossible day rolls over into the next month, so a date is real only
+  // if it comes back unchanged.
+  const midnightUtc = new Date(Date.UTC(year, month - 1, day));
+  if (
+    midnightUtc.getUTCFullYear() !== year ||
+    midnightUtc.getUTCMonth() !== month - 1 ||
+    midnightUtc.getUTCDate() !== day
+  ) {
+    fail("there is no such date");
+  }
+  if (hour > 23 || minute > 59 || second > 59) fail("there is no such time of day");
+
+  if (m[4] === undefined) return midnightUtc;
+
+  if (offset !== undefined) {
+    if (offset !== "Z" && (Number(offset.slice(1, 3)) > 23 || Number(offset.slice(4, 6)) > 59)) {
+      fail("there is no such UTC offset");
+    }
+    return new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6] ?? "00"}${offset}`);
+  }
+
+  // No offset: local time. A time skipped by a clock change does not exist,
+  // and the Date constructor would quietly move it an hour forward.
+  const local = new Date(year, month - 1, day, hour, minute, second);
+  if (local.getDate() !== day || local.getHours() !== hour || local.getMinutes() !== minute) {
+    fail("that local time does not exist (clock change); add a UTC offset such as Z");
+  }
+  return local;
+}
+
 /**
  * Normalise one bound of a time window: a relative offset like `7d`, `1h`,
  * `30m` or `1mo` (a leading `-` is optional and added back for the server),
- * or an absolute ISO 8601 timestamp, which is sent in UTC with its `Z` — the
- * API rejects a time without an offset. Returns undefined for empty input,
- * meaning "not given", and throws a descriptive error for anything it cannot
- * read.
+ * or an absolute date or time (see parseAbsoluteTime), which is sent in UTC
+ * with its `Z` — the API rejects a time without an offset. Returns undefined
+ * for empty input, meaning "not given", and throws a descriptive error for
+ * anything it cannot read.
  *
  * `now` is only meaningful as the end: the API treats an omitted end as the
  * current time, so it becomes undefined there. As the start it is refused —
@@ -41,13 +99,12 @@ function parseTime(
   // Relative offset into the past — accepted with or without a leading '-'.
   const rel = RELATIVE_TIME.exec(trimmed);
   if (rel) return `-${rel[1]}${rel[2] === "M" ? "mo" : rel[2]}`;
-  const parsed = new Date(trimmed);
-  if (!Number.isNaN(parsed.getTime())) {
-    return parsed.toISOString().replace(/\.\d{3}Z$/, "Z");
-  }
+  const absolute = parseAbsoluteTime(trimmed, label, input);
+  if (absolute) return absolute.toISOString().replace(/\.\d{3}Z$/, "Z");
   throw new Error(
     `invalid ${label} '${input}' — use ${bound === "end" ? "'now', " : ""}a relative ` +
-      "offset like 7d, 1h or 30m, or an ISO 8601 timestamp",
+      "offset like 7d, 1h or 30m, or an ISO 8601 timestamp such as 2026-12-01 " +
+      "or 2026-12-01T08:50:00Z",
   );
 }
 
@@ -201,6 +258,7 @@ export function registerDataCommands(program: Command): void {
 function looksLikeTime(s: string | undefined): boolean {
   if (!s) return false;
   if (s === "now") return true;
-  if (RELATIVE_TIME.test(s)) return true;
-  return !Number.isNaN(new Date(s).getTime()) && /\d{4}-\d{2}-\d{2}/.test(s);
+  // By shape only: whether the date exists is checked when it is parsed, so
+  // that `data get 2026-02-30 now` reports a bad date, not an unknown device.
+  return RELATIVE_TIME.test(s) || ABSOLUTE_TIME.test(s);
 }

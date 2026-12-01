@@ -150,6 +150,12 @@ boum data get <deviceId> 7d now
 A leading `-` is also accepted (`-7d`), but then the value must follow a `--`
 separator so it is not parsed as an option.
 
+A timestamp is a date (`2026-12-01`, meaning midnight UTC) or a date and time
+(`2026-12-01T08:50:00Z`, `2026-12-01T09:50:00+01:00`, `2026-12-01 09:50`).
+Without `Z` or an offset the time is read in your local time zone. A date or
+time that does not exist, such as `2026-02-30`, is rejected; it is not moved
+to the next valid day.
+
 ### Config
 
 ```sh

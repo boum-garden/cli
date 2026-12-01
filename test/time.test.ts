@@ -57,7 +57,11 @@ for (const [bound, normalize] of [
       ["2026-12-01T08:50:00.123Z", "2026-12-01T08:50:00Z"],
       ["2026-12-01T09:50:00+01:00", "2026-12-01T08:50:00Z"],
       ["2026-12-01T03:50:00-05:00", "2026-12-01T08:50:00Z"],
+      ["2026-12-01 09:50:00+01:00", "2026-12-01T08:50:00Z"],
+      ["2026-12-01T08:50Z", "2026-12-01T08:50:00Z"],
+      ["2026-12-31T23:59:59.999Z", "2026-12-31T23:59:59Z"],
       ["2026-12-01", "2026-12-01T00:00:00Z"],
+      ["2028-02-29", "2028-02-29T00:00:00Z"],
     ] as const) {
       it(`sends '${input}' as ${expected}`, () => {
         assert.equal(normalize(input, "FROM"), expected);
@@ -65,7 +69,7 @@ for (const [bound, normalize] of [
     }
 
     it("always ends an absolute time in Z, which the API requires", () => {
-      for (const input of ["2026-12-01T08:50:00", "2026-12-01 08:50", "2026-12-01", "Dec 1 2026 08:50"]) {
+      for (const input of ["2026-12-01T08:50:00", "2026-12-01 08:50", "2026-12-01", "2026-12-01T08:50"]) {
         assert.match(normalize(input, "FROM") ?? "", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, input);
       }
     });
@@ -73,6 +77,52 @@ for (const [bound, normalize] of [
     for (const input of ["abc", "1mon", "1h30m", "7 days", "yesterday", "2026-13-45"]) {
       it(`rejects '${input}' and names the argument`, () => {
         assert.throws(() => normalize(input, "--from"), new RegExp(`invalid --from '${input}'`));
+      });
+    }
+
+    // The right shape, but no such date or time. JavaScript's Date parser
+    // would repair these silently: 30 February becomes 2 March.
+    for (const input of [
+      "2026-02-30",
+      "2026-04-31",
+      "2025-02-29",
+      "2026-13-01",
+      "2026-00-10",
+      "2026-12-00",
+      "2026-12-32",
+      "2026-12-01T24:00:00Z",
+      "2026-12-01T23:60:00Z",
+      "2026-12-01T23:59:60Z",
+      "2026-12-01T08:50:00+24:00",
+    ]) {
+      it(`rejects '${input}', which does not exist`, () => {
+        assert.throws(
+          () => normalize(input, "--from"),
+          (err: Error) => err.message.startsWith(`invalid --from '${input}' — there is no such`),
+        );
+      });
+    }
+
+    // Not a supported form. JavaScript's Date parser reads several of these
+    // as dates: a bare `7` becomes July 2001.
+    for (const input of [
+      "7",
+      "12",
+      "2026",
+      "1700000000",
+      "Dec 1 2026 08:50",
+      "2026-12-1",
+      "26-12-01",
+      "2026/12/01",
+      "2026-12-01T08",
+      "2026-12-01T08:50:00+0100",
+      "2026-12-01T08:50:00 Z",
+    ]) {
+      it(`rejects '${input}', which is not a supported form`, () => {
+        assert.throws(
+          () => normalize(input, "--from"),
+          (err: Error) => err.message.startsWith(`invalid --from '${input}' — use `),
+        );
       });
     }
   });
@@ -134,6 +184,57 @@ describe("time arguments on the wire", () => {
     await t.cli.run(["devices", "logs", "--from", "2026-07-01 09:50"], { env: { TZ: "Europe/Zurich" } });
     assert.equal(t.cli.only.query.timeStart, "2026-07-01T07:50:00Z");
   });
+
+  // On 29 March 2026 clocks in Zurich jump from 02:00 to 03:00.
+  it("refuses a local time that a clock change skips", async () => {
+    const r = await t.cli.run(["devices", "logs", "--from", "2026-03-29 02:30"], { env: { TZ: "Europe/Zurich" } });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /that local time does not exist \(clock change\)/);
+    assert.equal(t.cli.requests.length, 0);
+  });
+
+  it("accepts that clock time where it exists, and with an explicit offset", async () => {
+    await t.cli.run(["devices", "logs", "--from", "2026-03-29 02:30"], { env: { TZ: "UTC" } });
+    await t.cli.run(["devices", "logs", "--from", "2026-03-29T02:30:00Z"], { env: { TZ: "Europe/Zurich" } });
+    assert.deepEqual(
+      t.cli.requests.map((req) => req.query.timeStart),
+      ["2026-03-29T02:30:00Z", "2026-03-29T02:30:00Z"],
+    );
+  });
+
+  for (const args of [
+    ["devices", "logs", "--from", "2026-02-30"],
+    ["devices", "logs", "--to", "2026-04-31"],
+    ["data", "get", DEVICE, "2025-02-29", "now"],
+    ["data", "get", DEVICE, "7d", "2026-12-01T24:00:00Z"],
+  ]) {
+    it(`refuses a date or time that does not exist: boum ${args.join(" ")}`, async () => {
+      const r = await t.cli.run(args);
+      assert.equal(r.code, 1);
+      assert.match(r.stderr, /there is no such (date|time of day)/);
+      assert.equal(t.cli.requests.length, 0);
+    });
+  }
+
+  it("reports a bad date as a bad date, not as an unknown device", async () => {
+    const r = await t.cli.run(["data", "get", "2026-02-30", "now"]);
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /invalid FROM '2026-02-30' — there is no such date/);
+    assert.equal(t.cli.requests.length, 0);
+  });
+
+  for (const args of [
+    ["devices", "logs", "--from", "7"],
+    ["devices", "logs", "--from", "Dec 1 2026"],
+    ["data", "get", DEVICE, "2026", "now"],
+  ]) {
+    it(`refuses a time in an unsupported form: boum ${args.join(" ")}`, async () => {
+      const r = await t.cli.run(args);
+      assert.equal(r.code, 1);
+      assert.match(r.stderr, /invalid (FROM|--from) '.*' — use /);
+      assert.equal(t.cli.requests.length, 0);
+    });
+  }
 
   for (const month of ["1M", "1mo"]) {
     it(`data get sends '${month}' as -1mo`, async () => {
