@@ -42,6 +42,29 @@ describe("devices pump", () => {
     assert.deepEqual(t.cli.only.body, desired({ pumpState: "on" }));
   });
 
+  it("takes only the first line as the answer", async () => {
+    const r = await t.cli.run(["devices", "pump", "on"], { stdin: "n\ny\n" });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /aborted/);
+    assert.equal(t.cli.requests.length, 0);
+  });
+
+  it("exits after the answer even if stdin stays open", async () => {
+    const yes = await t.cli.run(["devices", "pump", "on"], { stdin: "y\n", keepStdinOpen: true });
+    assert.equal(yes.code, 0);
+    assert.deepEqual(t.cli.only.body, desired({ pumpState: "on" }));
+
+    const no = await t.cli.run(["devices", "pump", "on"], { stdin: "n\n", keepStdinOpen: true });
+    assert.equal(no.code, 1);
+    assert.equal(t.cli.requests.length, 1);
+  });
+
+  it("does not wait for stdin when there is nothing to ask", async () => {
+    const r = await t.cli.run(["devices", "pump", "off"], { keepStdinOpen: true });
+    assert.equal(r.code, 0);
+    assert.deepEqual(t.cli.only.body, desired({ pumpState: "off" }));
+  });
+
   for (const answer of ["y", "yes", "Y", "YES"]) {
     it(`turns the pump on after the answer '${answer}'`, async () => {
       const r = await t.cli.run(["devices", "pump", "on"], { stdin: `${answer}\n` });

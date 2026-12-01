@@ -229,6 +229,75 @@ describe("auth signin", () => {
   });
 });
 
+// `auth signin` without flags asks two questions in a row. On piped input both
+// answers come from one shared line reader, so neither prompt can lose input
+// to the other or miss that the input has already ended.
+describe("auth signin with piped input", () => {
+  const t = useCli();
+  const EMAIL = "gardener@example.com";
+  const signedOut = (extra: Record<string, unknown> = {}): void => {
+    t.cli.patchConfig({ accessToken: undefined, refreshToken: undefined, ...extra });
+    t.cli.reply = () => ({ body: { data: { accessToken: "fresh-access", refreshToken: "fresh-refresh" } } });
+  };
+
+  // Found in review: when the input ended while the email was being read, the
+  // password prompt waited for an end that had already happened, and the
+  // command exited 0 without signing in.
+  for (const [label, stdin] of [
+    ["the email has no trailing newline", EMAIL],
+    ["the email ends in a newline", `${EMAIL}\n`],
+    ["nothing is piped", ""],
+    ["only an empty line is piped", "\n"],
+  ] as const) {
+    it(`fails without signing in when the input ends before the password: ${label}`, async () => {
+      signedOut();
+      const r = await t.cli.run(["auth", "signin"], { stdin });
+      assert.equal(r.code, 1);
+      assert.match(r.stderr, /no answer/);
+      assert.equal(t.cli.requests.length, 0);
+      assert.equal(t.cli.readConfig().accessToken, undefined);
+    });
+  }
+
+  for (const [label, stdin] of [
+    ["both lines end in a newline", `${EMAIL}\ns3cret\n`],
+    ["the password has no trailing newline", `${EMAIL}\ns3cret`],
+    ["Windows line endings", `${EMAIL}\r\ns3cret\r\n`],
+  ] as const) {
+    it(`signs in with email and password piped together: ${label}`, async () => {
+      signedOut();
+      const r = await t.cli.run(["auth", "signin"], { stdin });
+      assert.equal(r.code, 0);
+      assert.deepEqual(t.cli.only.body, { email: EMAIL, password: "s3cret" });
+      assert.equal(t.cli.readConfig().accessToken, "fresh-access");
+      assert.ok(!(r.stdout + r.stderr).includes("s3cret"));
+    });
+  }
+
+  it("uses the stored email when its line is left empty", async () => {
+    signedOut({ email: EMAIL });
+    const r = await t.cli.run(["auth", "signin"], { stdin: "\ns3cret\n" });
+    assert.equal(r.code, 0);
+    assert.match(r.stderr, new RegExp(`Email \\[${EMAIL.replace(".", "\\.")}\\]: `));
+    assert.deepEqual(t.cli.only.body, { email: EMAIL, password: "s3cret" });
+  });
+
+  it("with a stored email, still fails when the password is missing", async () => {
+    signedOut({ email: EMAIL });
+    const r = await t.cli.run(["auth", "signin"], { stdin: "\n" });
+    assert.equal(r.code, 1);
+    assert.match(r.stderr, /no answer/);
+    assert.equal(t.cli.requests.length, 0);
+  });
+
+  it("exits after signing in even if stdin stays open", async () => {
+    signedOut();
+    const r = await t.cli.run(["auth", "signin"], { stdin: `${EMAIL}\ns3cret\n`, keepStdinOpen: true });
+    assert.equal(r.code, 0);
+    assert.deepEqual(t.cli.only.body, { email: EMAIL, password: "s3cret" });
+  });
+});
+
 describe("auth refresh and logout", () => {
   const t = useCli();
 

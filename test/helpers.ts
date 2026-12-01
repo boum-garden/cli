@@ -30,8 +30,10 @@ export interface CliResult {
 }
 
 export interface RunOptions {
-  /** Text piped to the CLI's stdin (answers to prompts). Stdin is always closed afterwards. */
+  /** Text piped to the CLI's stdin (answers to prompts). Stdin is closed afterwards unless `keepStdinOpen` is set. */
   stdin?: string;
+  /** Leave stdin open after writing `stdin`, like a parent process that never closes its pipe. */
+  keepStdinOpen?: boolean;
   /** Extra environment variables, e.g. `TZ`. */
   env?: Record<string, string>;
 }
@@ -166,7 +168,8 @@ export class TestCli {
       });
       // The CLI may exit before reading stdin; that is not a test failure.
       child.stdin.on("error", () => undefined);
-      child.stdin.end(opts.stdin ?? "");
+      if (opts.keepStdinOpen) child.stdin.write(opts.stdin ?? "");
+      else child.stdin.end(opts.stdin ?? "");
     });
   }
 
